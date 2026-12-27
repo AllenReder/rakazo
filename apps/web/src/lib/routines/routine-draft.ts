@@ -25,12 +25,12 @@ import type { RoutineDraft } from "@rakazo/core";
 import {
   draftFromRoutine,
   emptyRoutineDraft,
+  modelOptionKey,
   routineEventTriggered,
   routineNeedsOneShotArm,
   wallClock,
 } from "@rakazo/core";
 import { buildRoutineEventFilters } from "@rakazo/core/routine-presets";
-import { modelOptionKey } from "../models/model-catalog";
 
 /** Core's `ROUTINE_DEFAULT_NAME` and `ROUTINE_DEFAULT_PROMPT`, translated. */
 export function routineDefaults(): { name: string; prompt: string } {

@@ -430,6 +430,17 @@ export async function findRoutineTestRun(
   });
 }
 
+// Run.modelProvider and modelId track the model in use, which can change after startup.
+function manualModelSnapshot(pin: ReturnType<typeof routineRunModelPin>) {
+  return pin.modelProvider && pin.modelId
+    ? JSON.stringify([
+        canonicalPiProviderId(pin.modelProvider),
+        pin.modelId,
+        pin.thinkingLevel ?? null,
+      ])
+    : null;
+}
+
 /**
  * The run this person's earlier Run now is still working on, so pressing again returns it. Edited
  * instructions or another model set on the routine itself make it a new run. The lock makes
@@ -443,7 +454,25 @@ export async function findWorkingTestRun(
 ) {
   const { routine, threadId } = target;
   await advisoryLock(tx, "routine-run-now", `${routine.id}:${actor.userId}`);
-  const { modelProvider, modelId, ...pin } = routineRunModelPin(routine);
+  const pin = routineRunModelPin(routine);
+  const snapshot = manualModelSnapshot(pin);
+  const model: Prisma.RunWhereInput = snapshot
+    ? {
+        OR: [
+          { routineModelSnapshot: snapshot },
+          // compat-shim(after v0.46.0): earlier manual runs kept only the run's pin.
+          {
+            routineModelSnapshot: null,
+            modelPinned: true,
+            thinkingLevel: pin.thinkingLevel,
+            OR: [
+              { modelProvider: pin.modelProvider, modelId: pin.modelId },
+              { createdAt: { gte: routine.updatedAt } },
+            ],
+          },
+        ],
+      }
+    : { modelPinned: false, routineModelSnapshot: null };
   const runs = await tx.run.findMany({
     where: {
       spaceId: actor.spaceId,
@@ -451,14 +480,10 @@ export async function findWorkingTestRun(
       routineId: routine.id,
       threadId,
       status: { in: [...WORKING_RUN_STATUSES] },
-      modelPinned: false,
-      ...pin,
-      // A backup model that takes over replaces the run's model, but the routine stays unedited.
-      ...(pin.modelPinned && {
-        OR: [{ modelProvider, modelId }, { createdAt: { gte: routine.updatedAt } }],
-      }),
-      // Only a run started by hand saves this; a scheduled one never stands in for a press.
+      trigger: "routine",
+      // Scheduled runs have no manual instruction snapshot.
       routinePromptSnapshot: true,
+      ...model,
     },
     orderBy: { createdAt: "desc" },
     select: { ...testRunSelect, prompt: true },
@@ -504,7 +529,7 @@ export async function manualRoutineInstructions(
   return { ...snapshot, prompt: `${instructions}\n\n${snapshot.prompt}` };
 }
 
-/** Task + run commit together; a run already saved under the nonce fails the insert. */
+/** A run already saved under the nonce fails the insert. */
 export async function createRoutineTestRun(
   tx: Prisma.TransactionClient,
   actor: Actor,
@@ -520,6 +545,7 @@ export async function createRoutineTestRun(
     select: { modelProvider: true, modelId: true, thinkingLevel: true },
   });
   if (!currentModel) throw new IsolationError();
+  const pin = routineRunModelPin(currentModel);
   return tx.run.create({
     data: {
       spaceId: actor.spaceId,
@@ -527,11 +553,12 @@ export async function createRoutineTestRun(
       threadId,
       ...instructions,
       routinePromptSnapshot: true,
+      routineModelSnapshot: manualModelSnapshot(pin),
       userId: actor.userId,
       status: "queued",
       trigger: "routine",
       routineId: routine.id,
-      ...routineRunModelPin(currentModel),
+      ...pin,
       clientNonce: nonce,
     },
     select: { ...testRunSelect, status: true },

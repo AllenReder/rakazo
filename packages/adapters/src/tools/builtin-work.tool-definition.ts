@@ -1,9 +1,18 @@
 import type { ConnectorTool } from "@rakazo/adapter-kit";
+import { ThinkingLevelSchema } from "@rakazo/contracts";
 import {
   SCRATCHPAD_NOTES_MAX_LENGTH,
   SCRATCHPAD_TITLE_MAX_LENGTH,
 } from "../tasks/scratchpad-tools.js";
 import { SCHEDULE_TIMING_FIELDS } from "./schedule-tools.js";
+
+const scheduleModelProperties = {
+  model: { type: "string" },
+  thinkingLevel: { type: "string", enum: [...ThinkingLevelSchema.options, "default"] },
+};
+
+const scheduleModelUse =
+  "Set model by connected name or provider/id. Only a custom model takes thinkingLevel. Changing models resets it. Use default to clear either.";
 
 const scheduleCreateProperties = {
   name: { type: "string", description: "Short label shown in Routines." },
@@ -132,10 +141,13 @@ const endAtSpec = { type: "string", description: endAtDescription };
  */
 function scheduleCreateBranch(
   active: readonly (keyof typeof scheduleTimingSpecs)[],
-  extraProperties?: Record<string, unknown>,
+  extraProperties: Record<string, unknown> = scheduleModelProperties,
 ) {
   const activeNames = new Set<string>(active);
-  const properties: Record<string, unknown> = { ...extraProperties, ...scheduleCreateProperties };
+  const properties: Record<string, unknown> = {
+    ...extraProperties,
+    ...scheduleCreateProperties,
+  };
   for (const name of scheduleTimingNames) {
     properties[name] = activeNames.has(name) ? scheduleTimingSpecs[name] : blankScheduleTiming;
   }
@@ -165,7 +177,7 @@ function scheduleCreateBranch(
 /** Another bot in this space whose routines the call reaches; needs bot management. */
 const otherBotRoutineProperties = { bot_id: { type: "string" }, bot_name: { type: "string" } };
 
-export function scheduleTimingBranches(target: Record<string, unknown> = {}) {
+export function scheduleTimingBranches(target?: Record<string, unknown>) {
   return [
     scheduleCreateBranch(["cron"], target),
     scheduleCreateBranch(["every", "unit"], target),
@@ -188,7 +200,7 @@ function scheduleCreateTool(teammates: boolean): ConnectorTool {
     : "";
   return {
     name: "schedule_create",
-    description: `Create a reminder or recurring job for this bot${routing}. ${SCHEDULE_CREATE_USE}`,
+    description: `Create a reminder or recurring job for this bot${routing}. ${SCHEDULE_CREATE_USE} ${scheduleModelUse}`,
     inputSchema: scheduleCreateInputSchema,
   };
 }
@@ -305,13 +317,13 @@ export const workTools: ConnectorTool[] = [
   },
   {
     name: "schedule_update",
-    description:
-      "Edit one of this bot's schedules, or another bot's by bot_id or exact bot_name, by routineId instead of cancelling and recreating it. Send only what changes: promptEdits for part of a prompt, not prompt. Timing fields replace the current timing; startAt alone moves the next run of the current repeat. active false pauses it. The result's changes lists each field that changed with its before and after; the prompt is returned only there, or its new length after promptEdits. A watch has no timing fields; everyMinutes changes how often it checks. For an MCP event watch, pass watch with kind mcp and the full mcpEvent to change its source, event or arguments. Omitted interval and quiet-check setting are kept. Providing contains or where replaces the payload filters; give an empty array or object to clear them. on replaces the routine's events; {} removes them.",
+    description: `Edit one of this bot's schedules, or another bot's by bot_id or exact bot_name, by routineId instead of cancelling and recreating it. Send only what changes: promptEdits for part of a prompt, not prompt. Timing fields replace the current timing; startAt alone moves the next run of the current repeat. active false pauses it. The result's changes lists each field that changed with its before and after; the prompt is returned only there, or its new length after promptEdits. A watch has no timing fields; everyMinutes changes how often it checks. For an MCP event watch, pass watch with kind mcp and the full mcpEvent to change its source, event or arguments. Omitted interval and quiet-check setting are kept. Providing contains or where replaces the payload filters; give an empty array or object to clear them. on replaces the routine's events; {} removes them. ${scheduleModelUse}`,
     inputSchema: {
       type: "object",
       properties: {
         routineId: { type: "string" },
         ...scheduleCreateProperties,
+        ...scheduleModelProperties,
         promptEdits: {
           type: "array",
           description: "Changes to the stored prompt; each find must occur exactly once.",
