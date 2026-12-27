@@ -16,9 +16,9 @@
 1. 助手所有者登录 Rakazo，点击助手头像，展开「设置」，选择「Telegram」。输入对应 Bot 的令牌并连接。
 2. 点「打开 Telegram」，在 Bot 的私聊里点「开始」。回到刚才的设置，核对 Telegram 账号和两边显示的六位确认码。只有一致时才点「配对我的账号」。链接有效期为五分钟，过期可重新获取。
 3. 回到私聊。连接成功的卡片会显示助手名。发送一句话，确认 Web 只出现一次。再从 Web 发送，Telegram 里的本人消息会标注「来自你」。
-4. 其他助手逐个重复上述步骤，使用同一个 Telegram 账号。默认不会把旧记录批量转发到 Telegram。用 `/history` 查看历史，或点菜单按钮打开原会话。
+4. 其他助手逐个重复上述步骤，使用同一个 Telegram 账号。默认不会把旧记录批量转发到 Telegram。用 `/history` 查看历史，或点菜单按钮打开原会话。之前有待回答的请求时，欢迎卡会显示待处理数量。
 
-只收到 `/start` 或只有一份令牌都不能登录账号。Mini App 在服务端[核验 Telegram 的启动签名](https://core.telegram.org/bots/webapps#validating-data-for-third-party-use)、Bot 身份、配对人、成员资格和时效。启动数据只能使用一次。登录最长一小时，失效后从 Bot 重新打开。内置浏览器不能完成登录时可选择常规登录。Mini App 是已配对账号的完整客户端，请像保护已登录的手机一样保护 Telegram 账号。
+只收到 `/start` 或只有一份令牌都不能登录账号。Mini App 在服务端[核验 Telegram 的启动签名](https://core.telegram.org/bots/webapps#validating-data-for-third-party-use)、Bot 身份、配对人、成员资格和时效。启动数据只能使用一次。登录最长一小时，失效后从 Bot 重新打开。Telegram 内启动失败时，关闭后从私聊重新打开。使用普通浏览器时可以选择常规登录。Mini App 是已配对账号的完整客户端，请像保护已登录的手机一样保护 Telegram 账号。
 
 ## 在手机上使用
 
@@ -26,7 +26,7 @@
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 继续交谈   | 直接发文字、语音、照片、相册或文件。回复原消息可接续上下文，选择一段再回复可引用原文。编辑已发送的文字后，点「发送补充」才会新增一条跟进消息。                                                          |
 | 快捷入口   | `/menu` 打开聊天菜单，`/app` 进入收件箱、搜索、电脑、文件、技能、集成、记忆、语音、审批、保管库或列表。`/bots` 打开其他已配对助手的私聊。                                                               |
-| 查看或停止 | `/status` 查看进行中的任务。用草稿的停止按钮或 `/stop` 中断。多个任务同时运行时选择具体任务。`/retry` 重试允许重试的失败任务。                                                                          |
+| 查看或停止 | `/status` 查看进度、处理其他端留下的请求。用草稿的停止按钮或 `/stop` 中断。多个任务同时运行时选择具体任务。`/retry` 重试允许重试的失败任务。                                                            |
 | 回答与审批 | 点选项、提交多选，或引用问题回答。普通审批可允许一次或拒绝。完整草稿、凭据、验证码及复杂表单在 Mini App 处理。不要在 Telegram 中发送密钥。                                                              |
 | 历史       | `/history`、`/pins`、`/search 关键词`。单发 `/search` 后可回复搜索提示。引用一条消息发送 `/pin` 可切换置顶。`/export` 导出会话。                                                                        |
 | 已读和通知 | `/read` 同步已送达的阅读进度，引用消息可指定位置。`/unread` 标为未读。`/settings` 调整 Telegram 静音、详细进度、语音和菜单语言。                                                                        |
@@ -56,7 +56,7 @@
 
 ## 升级与回退
 
-以下是日后主动部署的步骤。先备份 [PostgreSQL、文件和密钥](../self-host-backups.md)，记录当前镜像、Compose 文件及项目名。保留原部署的 `.env`、数据库和卷。升级跨度较大时先在隔离副本演练迁移。
+以下是日后主动部署的步骤。先备份 [PostgreSQL、文件和密钥](../self-host-backups.md)，记录当前镜像、Compose 文件及项目名。保留原部署的 `.env`、数据库和卷。升级跨度较大时先在隔离副本演练迁移。等正在执行的工作结束，确认助手电脑的文件已保存，再从客户端正常停止电脑。回退前同样处理。
 
 在 `personal` 分支的干净源码目录构建，使用目标机器架构。使用本地目录作为 Docker 构建上下文，以便 `.dockerignore` 生效。
 
@@ -68,12 +68,31 @@ docker build --file infra/compose/Dockerfile --build-arg GIT_SHA="$revision" \
   --tag "rakazo-personal:$revision" .
 ```
 
-如果安装使用 `docker-compose.images.yml`，在原安装目录中把 `RAKAZO_IMAGE` 设为 `rakazo-personal`，把 `RAKAZO_IMAGE_TAG` 设为刚构建的版本。让这些值保留在原安装的环境配置里，避免下次重建意外切回上游。确认其余镜像也已在目标机上缓存后，在原项目下运行以下命令。
+### 保留上个版本的回退窗口
+
+使用 `docker-compose.images.yml` 的单实例部署，在原安装目录、旧服务运行时记录旧镜像的迁移清单。清单只包含目录名。迁移程序用它判断哪些延后执行的删除操作仍要保留，避免第二次尝试升级就提前删除旧版依赖的数据。若有多个不同版本的 API 或 Worker 同时运行，请用[原升级流程](./self-host-upgrading.md)处理各版本共同具备的迁移。
 
 ```bash
-docker compose --env-file .env -f docker-compose.images.yml config --quiet
-docker compose --env-file .env -f docker-compose.images.yml up -d --pull never --wait api worker web
+old_api=$(docker compose --env-file .env -f docker-compose.images.yml ps -q api)
+old_image=$(docker inspect --format '{{.Image}}' "$old_api")
+docker run --rm --pull never --network none --entrypoint node "$old_image" -e '
+  const dir="/app/packages/db/prisma/migrations"
+  console.log(require("node:fs").readdirSync(dir,{withFileTypes:true})
+    .filter(d=>d.isDirectory()).map(d=>d.name).sort().join(","))' \
+  > before-personal.migrations
 ```
+
+确认清单非空，再在原安装的 `.env` 里把 `RAKAZO_IMAGE` 设为 `rakazo-personal`，把 `RAKAZO_IMAGE_TAG` 设为刚构建的版本。保留其余设置。确认所需镜像都在目标机上缓存后，在相同项目下执行以下命令。升级失败重试时复用刚才保存的清单。下次升级前从届时运行的版本重新生成，勿把清单长期写在 `.env` 里。
+
+```bash
+test -s before-personal.migrations &&
+  docker compose --env-file .env -f docker-compose.images.yml config --quiet &&
+  RAKAZO_DEPLOYED_MIGRATIONS="$(cat before-personal.migrations)" \
+    docker compose --env-file .env -f docker-compose.images.yml \
+    up -d --pull never --wait api worker web
+```
+
+切换后先检查能否读取老会话、打开已保存的文件、看到原有群和定时任务，并确认发消息能收到回复，再连接 Telegram。
 
 源码部署或使用自定义覆盖文件时，沿用当前项目名和 Compose 文件组合，按[原升级流程](./self-host-upgrading.md)统一替换依赖同一应用镜像的服务，包括迁移、API、Worker、Web 和使用该镜像的 supervisor。避免在个人分支上启用会覆盖自定义镜像的上游自动升级。不要将旧版环境文件替换为空白示例。
 
