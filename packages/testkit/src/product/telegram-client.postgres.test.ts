@@ -636,4 +636,44 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("personal Telegram client", () => 
     });
     expect(telegram.requests.some((r) => r.method === "deleteMyCommands")).toBe(true);
   }, 45_000);
+
+  it("reuses the sealed token only for an explicit re-pair, consumes the previous invitation and preserves history", async () => {
+    const pair = await requestPairing(botId, telegram);
+    const originalStart = telegram.updates[0]!;
+    await rpc("telegramClient/update", pair);
+    const before = await rpc("threads/get", { botId });
+    expect((await post("telegramClient/connect", { botId, replaceId: pair.clientId })).status).toBe(
+      409,
+    );
+    const linked = await rpc("telegramClient/connect", {
+      botId,
+      replaceId: pair.clientId,
+      rePair: true,
+    });
+    expect(linked.client.id).not.toBe(pair.clientId);
+    expect(JSON.stringify(linked)).not.toContain(tokenFor(identity));
+    expect(linked.client.ownerName).toBeNull();
+    telegram.add({ message: originalStart.message });
+    telegram.add({ message: dm("during re-pair", 721) });
+    await vi.waitFor(async () => {
+      const row = await asSystem(app.prisma).telegramClient.findUniqueOrThrow({ where: { botId } });
+      expect(row.offset).toBe(telegram.updates.length + 1);
+    }, wait);
+    expect((await rpc("telegramClient/get", { botId }))?.candidate).toBeNull();
+    const code = new URL(linked.link).searchParams.get("start");
+    telegram.add({ message: dm(`/start ${code}`, 722) });
+    const review = await vi.waitFor(async () => {
+      const client = await rpc("telegramClient/get", { botId });
+      expect(client?.candidate?.code).toBeTruthy();
+      return client!.candidate!;
+    }, wait);
+    await rpc("telegramClient/update", {
+      botId,
+      clientId: linked.client.id,
+      action: { kind: "approve", code: review.code },
+    });
+    const after = await rpc("threads/get", { botId });
+    expect(after.threadId).toBe(before.threadId);
+    expect(after.messages.map((m) => m.id)).toEqual(before.messages.map((m) => m.id));
+  });
 });

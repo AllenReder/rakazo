@@ -39,6 +39,7 @@ export const telegramClientRpc = {
           token: z.string().trim().min(1).max(256).optional(),
           language: language.optional(),
           replaceId: Id.optional(),
+          rePair: z.literal(true).optional(),
         }),
       )
       .output(z.object({ client, link: z.string() })),

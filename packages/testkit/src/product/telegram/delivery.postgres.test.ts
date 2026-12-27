@@ -409,4 +409,157 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("Telegram delivery", () => {
       vi.unstubAllEnvs();
     }
   });
+
+  it("binds approval to the reviewed details and removes controls after the valid decision", async () => {
+    const { telegram, botId } = fixture;
+    const sent = await rpc("threads/send", {
+      botId,
+      text: "fetch approval card",
+      clientNonce: "review-card",
+    });
+    const prompt = await vi.waitFor(() => {
+      const card = telegram.requests.find(
+        (r) =>
+          r.text?.includes("docs.example.test") && r.reply_markup?.inline_keyboard[0]?.length === 2,
+      );
+      expect(card).toBeDefined();
+      return card!;
+    }, wait);
+    const state = async () =>
+      (await rpc("threads/get", { botId })).messages.find(
+        (m) =>
+          m.runId === sent.runId && m.blocks.some((b) => b.kind === "ask" && b.approvalEffectId),
+      );
+    const original = await state();
+    expect(original).toBeDefined();
+    const change = async (updated: boolean) =>
+      asSystem(fixture.app.prisma).message.update({
+        where: { id: original!.id },
+        data: {
+          blocks: original!.blocks.map((b) =>
+            updated && b.kind === "ask" ? { ...b, detail: "Revised review" } : b,
+          ),
+        },
+      });
+    const deny = (id: string) =>
+      telegram.add({
+        callback_query: {
+          id,
+          from: dm("", 1).from,
+          data: prompt.reply_markup!.inline_keyboard[0]![1]!.callback_data,
+          message: dm("check", prompt.message_id),
+        },
+      });
+    await change(true);
+    deny("outdated-review");
+    await received();
+    expect((await state())?.blocks.find((b) => b.kind === "ask")?.status).toBe("pending");
+    await change(false);
+    deny("matching-review");
+    await vi.waitFor(async () => {
+      expect((await state())?.blocks.find((b) => b.kind === "ask")?.answer).toBe("deny");
+      expect(
+        telegram.requests.some(
+          (r) =>
+            r.method === "editMessageText" &&
+            r.message_id === prompt.message_id &&
+            !r.reply_markup?.inline_keyboard.length,
+        ),
+      ).toBe(true);
+    }, wait);
+  });
+
+  it("rejects stale routine controls and stops the selected execution without changing its schedule", async () => {
+    const { telegram, botId } = fixture;
+    const task = await rpc("routines/create", {
+      botId,
+      name: "Daily review",
+      prompt: "First task",
+      crons: ["0 2 * * *"],
+    });
+    telegram.add({ message: dm("/tasks", 810) });
+    await received();
+    const menu = telegram.requests.find((r) =>
+      r.reply_markup?.inline_keyboard?.flat().some((b) => b.text.includes(task.name)),
+    );
+    expect(menu).toBeDefined();
+    const click = async (data: string, id: string) => {
+      const from = telegram.requests.length;
+      telegram.add({
+        callback_query: {
+          id,
+          from: dm("", 1).from,
+          data,
+          message: dm("routine", menu!.message_id),
+        },
+      });
+      await received();
+      return telegram.requests
+        .slice(from)
+        .findLast((r) => r.method === "editMessageText" && r.message_id === menu!.message_id);
+    };
+    const selected = await click(
+      menu!.reply_markup!.inline_keyboard[0]![0]!.callback_data!,
+      "select",
+    );
+    await rpc("routines/update", { routineId: task.id, prompt: "work until I stop" });
+    const current = await click(
+      selected!.reply_markup!.inline_keyboard[0]![0]!.callback_data!,
+      "stale-run",
+    );
+    const history = async () => (await rpc("routines/history", { routineId: task.id })).runs;
+    expect(await history()).toHaveLength(0);
+    const running = await click(
+      current!.reply_markup!.inline_keyboard[0]![0]!.callback_data!,
+      "run-current",
+    );
+    await vi.waitFor(async () => expect((await history())[0]?.status).toBe("running"), wait);
+    const stopped = await click(
+      running!.reply_markup!.inline_keyboard[0]![0]!.callback_data!,
+      "stop-current",
+    );
+    await vi.waitFor(async () => expect((await history())[0]?.status).toBe("cancelled"), wait);
+    const view = await click(
+      stopped!.reply_markup!.inline_keyboard[1]![0]!.callback_data!,
+      "task-history",
+    );
+    expect(view?.text).toContain(task.name);
+    expect((await rpc("routines/list", { botId })).find((r) => r.id === task.id)?.active).toBe(
+      false,
+    );
+  }, 35_000);
+
+  it("suspends the receiver and revokes Mini App sessions when the bot is archived, then resumes on restore", async () => {
+    const { botId, telegram, app } = fixture;
+    const db = asSystem(app.prisma);
+    const link = await db.telegramClient.findUniqueOrThrow({ where: { botId } });
+    const session = await db.session.create({
+      data: {
+        id: "archived-test-login",
+        userId: link.userId,
+        telegramClientId: link.id,
+        token: "local-archive-fixture",
+        expiresAt: new Date(Date.now() + 60000),
+      },
+    });
+    await rpc("bots/archive", { botId });
+    try {
+      await vi.waitFor(async () => {
+        expect(await db.session.findUnique({ where: { id: session.id } })).toBeNull();
+      }, wait);
+    } finally {
+      await rpc("bots/restore", { botId });
+    }
+    await rpc("threads/send", { botId, text: "after bot restore", clientNonce: "after-archive" });
+    await vi.waitFor(
+      () =>
+        expect(
+          telegram.requests.some(
+            (r) => r.method === "sendMessage" && r.text?.includes("after bot restore"),
+          ),
+        ).toBe(true),
+      wait,
+    );
+    expect((await rpc("telegramClient/get", { botId }))?.id).toBe(link.id);
+  }, 30000);
 });

@@ -2,9 +2,28 @@ import type { Routine, RoutineRun } from "@rakazo/contracts";
 import { ROUTINE_HISTORY_FIRST_PAGE_SIZE } from "@rakazo/contracts";
 import type { Action, Button, Card } from "./cards.js";
 import { button, openButton, showCard } from "./cards.js";
+import { digest } from "./connections.js";
 import { back, pageOf } from "./menus.js";
 import type { Chat } from "./session.js";
 import { compact } from "./session.js";
+
+export function routineVersion(task: Routine) {
+  return digest(
+    JSON.stringify([
+      task.name,
+      task.prompt,
+      task.active,
+      task.crons,
+      task.timezone,
+      task.resultDelivery,
+      task.inChat,
+      task.modelId,
+      task.modelProvider,
+      task.thinkingLevel,
+      task.useComputer,
+    ]),
+  );
+}
 
 function status({ t }: Chat, run: RoutineRun) {
   if (run.deliveryFailed) return t("未全部送达", "Delivery incomplete");
@@ -70,6 +89,7 @@ async function history(chat: Chat, selected: Routine, action: Action): Promise<C
 async function detail(chat: Chat, selected: Routine): Promise<Card> {
   const { t, rpc } = chat;
   const id = selected.id;
+  const version = routineVersion(selected);
   const next = selected.nextRunAt ? localTime(chat, selected, selected.nextRunAt) : null;
   const delivery = selected.resultDelivery;
   const destinations = delivery?.groupIds.length
@@ -97,11 +117,12 @@ async function detail(chat: Chat, selected: Routine): Promise<Card> {
         : button(
             t("立即运行", "Run now"),
             "run",
-            { id, value: selected.lastRunAt ?? "" },
+            { id, version, value: selected.lastRunAt ?? "" },
             "primary",
           ),
       button(selected.active ? t("暂停", "Pause") : t("启用", "Enable"), "toggleRoutine", {
         id,
+        version,
         value: String(!selected.active),
       }),
     ]);

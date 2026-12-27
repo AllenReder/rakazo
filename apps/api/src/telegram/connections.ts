@@ -174,9 +174,14 @@ async function connect(
   signal?: AbortSignal,
 ) {
   const { prisma } = deps;
-  const { botId, token, replaceId } = input;
+  const { botId, replaceId } = input;
   const previous = await prisma.telegramClient.findUnique({ where: { botId } });
   if (previous?.id !== replaceId || (previous && previous.userId !== actor.userId)) throw stale();
+  let token = input.token;
+  if (input.rePair) {
+    if (token || !previous?.ownerId) throw stale();
+    token = await deps.secrets.load(previous.ciphertext, previous.id);
+  }
   const code = randomBytes(24).toString("base64url");
   const pair = {
     ...noRequest,
@@ -189,6 +194,7 @@ async function connect(
       where: { id: previous.id, ownerId: null },
       data: pair,
     });
+    await settingsChanged(deps, actor.userId);
     return {
       client: await status(prisma, client),
       link: `https://t.me/${client.username}?start=${code}`,
@@ -223,6 +229,7 @@ async function connect(
               ...identity,
               ciphertext: record.ciphertext,
               ...pair,
+              offset: current?.telegramBotId === identity.telegramBotId ? current.offset : 0,
               language: input.language ?? current?.language ?? "zh",
               voice: current?.voice,
               muted: current?.muted,

@@ -13408,6 +13408,12 @@ msgstr "Sparuj telefon"
 
 #: apps/mobile/components/bots/telegram-settings.tsx
 #: apps/web/src/telegram/TelegramSettings.tsx
+#: packages/i18n/src/clients/telegram.ts
+msgid "Pair again"
+msgstr "Sparuj ponownie"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
 msgid "Pair my account"
 msgstr "Sparuj moje konto"
 
@@ -13415,6 +13421,10 @@ msgstr "Sparuj moje konto"
 #: apps/web/src/pages/settings/settings-nav.ts
 msgid "Pair phone"
 msgstr "Sparuj telefon"
+
+#: packages/i18n/src/clients/telegram.ts
+msgid "Pair Telegram again?"
+msgstr "Sparować Telegram ponownie?"
 
 #: apps/web/src/pages/shell/bots/browser-routing-setting.tsx
 msgid "Pair this computer in Computers settings first."
@@ -18228,6 +18238,10 @@ msgstr "Ta wersja robocza przepadnie, jeśli uruchomisz aplikację ponownie."
 #: packages/i18n/src/user-error.ts
 msgid "This email already has an account. Sign in the way you did before, then link this sign-in method in settings."
 msgstr "Ten adres e-mail ma już konto. Zaloguj się tak jak wcześniej, a potem połącz tę metodę logowania w ustawieniach."
+
+#: packages/i18n/src/clients/telegram.ts
+msgid "This ends the current Mini App sign-in and unlinks groups. The bot token and chat history will stay."
+msgstr "Nastąpi wylogowanie z miniaplikacji i odłączenie grup. Token bota i historia rozmów zostaną zachowane."
 
 #: packages/i18n/src/bots/agent-import-errors.ts
 msgid "This export is newer than Rakazo can read. Update Rakazo and try again."

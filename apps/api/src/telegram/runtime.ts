@@ -1,6 +1,13 @@
+import type { RealtimeFanout } from "@rakazo/adapter-kit";
 import type { ClientUpdate, TelegramMessage } from "@rakazo/adapters/telegram-client";
 import { abortableDelay, ClientError, streamOpenRetryMs } from "@rakazo/core";
-import { IsolationError, LeaseHeldError, runAsSystem, withLease } from "@rakazo/db";
+import {
+  followRosterChanges,
+  IsolationError,
+  LeaseHeldError,
+  runAsSystem,
+  withLease,
+} from "@rakazo/db";
 import { bestEffort, getLogger } from "@rakazo/logging";
 import type { Connection } from "./connections.js";
 import { CLIENT_CHANGES, clientApi, settingsChanged } from "./connections.js";
@@ -11,25 +18,92 @@ type Running = { revision: string; stop: AbortController; done: Promise<void> };
 export async function startTelegramClients(server: Server, shutdown: AbortSignal) {
   const { deps } = server;
   const active = new Map<string, Running>();
+  const rosters = new Map<string, Running>();
   let reloading: Promise<void> | undefined;
   let dirty = false;
   const reconcile = async () => {
-    const clients = await deps.prisma.telegramClient.findMany({
-      where: {
-        user: { deactivatedAt: null, accountTeardownStarted: false },
-        bot: { archivedAt: null, space: { deletingAt: null, pausedAt: null } },
+    const known = await deps.prisma.telegramClient.findMany({
+      include: {
+        user: { select: { deactivatedAt: true, accountTeardownStarted: true } },
+        bot: {
+          select: {
+            spaceId: true,
+            userId: true,
+            archivedAt: true,
+            space: { select: { deletingAt: true, pausedAt: true } },
+          },
+        },
+        routes: { orderBy: { id: "asc" }, select: { id: true, paused: true } },
       },
-      include: { routes: { orderBy: { id: "asc" } } },
     });
     if (shutdown.aborted) return;
+    const scopes = new Map<string, Set<string>>();
+    for (const { userId, bot } of known) {
+      const spaces = scopes.get(userId) ?? new Set<string>();
+      spaces.add(bot.spaceId);
+      scopes.set(userId, spaces);
+    }
+    // Keep watching an archived bot's space so restoration also resumes the client.
+    for (const [id, watcher] of rosters) {
+      if (!scopes.has(id)) {
+        watcher.stop.abort();
+        rosters.delete(id);
+      }
+    }
+    if (deps.realtime)
+      for (const [userId, ids] of scopes) {
+        const spaceIds = [...ids].sort();
+        const revision = JSON.stringify(spaceIds);
+        const watcher = rosters.get(userId);
+        if (watcher?.revision === revision) continue;
+        watcher?.stop.abort();
+        const stop = new AbortController();
+        const signal = AbortSignal.any([stop.signal, shutdown]);
+        const done = watchRoster(deps.realtime, userId, spaceIds, changed, signal);
+        rosters.set(userId, { revision, stop, done });
+      }
+    const memberships = known.length
+      ? await deps.prisma.spaceMember.findMany({
+          where: {
+            OR: [...scopes].map(([userId, spaces]) => ({ userId, spaceId: { in: [...spaces] } })),
+          },
+          select: { userId: true, spaceId: true },
+        })
+      : [];
+    if (shutdown.aborted) return;
+    const members = new Set(memberships.map((m) => JSON.stringify([m.userId, m.spaceId])));
+    const clients = known.filter(
+      ({ userId, user, bot, telegramBotId }) =>
+        !user.deactivatedAt &&
+        !user.accountTeardownStarted &&
+        !bot.archivedAt &&
+        !bot.space.deletingAt &&
+        !bot.space.pausedAt &&
+        bot.userId === userId &&
+        members.has(JSON.stringify([userId, bot.spaceId])) &&
+        !deps.env.telegramMessagingIds?.includes(telegramBotId),
+    );
+    const enabled = new Set(clients.map((c) => c.id));
     for (const [id, entry] of active) {
-      if (!clients.some((c) => c.id === id)) {
+      if (!enabled.has(id)) {
         entry.stop.abort();
         active.delete(id);
       }
     }
+    const inactive = known.filter((c) => !enabled.has(c.id)).map((c) => c.id);
+    if (inactive.length) {
+      await deps.prisma.session.deleteMany({ where: { telegramClientId: { in: inactive } } });
+      const paused = await deps.prisma.telegramRoute.updateMany({
+        where: { groupId: { not: null }, clientIds: { hasSome: inactive }, paused: false },
+        data: { paused: true },
+      });
+      if (paused.count) {
+        dirty = true;
+        return;
+      }
+    }
     for (const row of clients) {
-      const { routes, ...client } = row;
+      const { routes, bot: _bot, user: _user, ...client } = row;
       const revision = JSON.stringify([
         client.username,
         client.ownerId,
@@ -70,8 +144,35 @@ export async function startTelegramClients(server: Server, shutdown: AbortSignal
     unwatch?.();
     await unsubscribe?.();
     await reloading;
-    await Promise.all(Array.from(active.values(), (entry) => entry.done));
+    await Promise.all([...rosters.values(), ...active.values()].map((entry) => entry.done));
   };
+}
+
+async function watchRoster(
+  realtime: RealtimeFanout,
+  userId: string,
+  spaceIds: string[],
+  changed: () => void,
+  signal: AbortSignal,
+) {
+  let retries = 0;
+  while (!signal.aborted) {
+    try {
+      for await (const _ of followRosterChanges(
+        realtime,
+        userId,
+        async () => ({ spaceIds, threadIds: [] }),
+        signal,
+        0,
+      )) {
+        retries = 0;
+        changed();
+      }
+    } catch {
+      if (!retries && !signal.aborted) getLogger().warn("Telegram access watcher reconnecting");
+    }
+    if (!signal.aborted) await abortableDelay(streamOpenRetryMs(undefined, retries++), signal);
+  }
 }
 
 async function runClient(server: Server, client: Connection, signal: AbortSignal) {
@@ -92,6 +193,7 @@ async function runClient(server: Server, client: Connection, signal: AbortSignal
                   id: client.id,
                   ownerId: client.ownerId,
                   bot: {
+                    userId: client.userId,
                     archivedAt: null,
                     space: {
                       pausedAt: null,

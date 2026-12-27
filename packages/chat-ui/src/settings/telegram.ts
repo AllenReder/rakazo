@@ -1,10 +1,11 @@
 import type { RpcInput, RpcOutput, TelegramClientStatus } from "@rakazo/contracts";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 export type TelegramChange = RpcInput<"telegramClient/update">["action"];
 type Preferences = Extract<TelegramChange, { kind: "preferences" }>;
 export type ConnectionPrompt =
   | { kind: "profile" }
+  | { kind: "rePair" }
   | { kind: "disconnect" }
   | { kind: "unlinkGroup"; groupId: string; name: string };
 
@@ -19,14 +20,19 @@ export function useTelegramSetup(
   const [invitation, setInvitation] = useState<{ id: string; link: string } | null>(null);
   const [confirm, setConfirm] = useState<ConnectionPrompt | null>(null);
   const connected = Boolean(client?.ownerName);
+  const expiresAt = client?.expiresAt;
+  const [expired, setExpired] = useState<string>();
+  useEffect(() => {
+    if (!expiresAt) return;
+    const timer = setTimeout(
+      () => setExpired(expiresAt),
+      Math.max(0, Date.parse(expiresAt) - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [expiresAt]);
+  const current = expiresAt && expiresAt !== expired && Date.parse(expiresAt) > Date.now();
   const link =
-    client &&
-    client.id === invitation?.id &&
-    !connected &&
-    client.expiresAt &&
-    Date.parse(client.expiresAt) > Date.now()
-      ? invitation.link
-      : null;
+    client && client.id === invitation?.id && !connected && current ? invitation.link : null;
   function reset() {
     setToken("");
     setReplacing(false);
@@ -47,13 +53,14 @@ export function useTelegramSetup(
       ...patch,
     };
   }
-  const connect: RpcInput<"telegramClient/connect"> = {
+  const connect = (rePair: boolean): RpcInput<"telegramClient/connect"> => ({
     botId,
-    token: token.trim() || undefined,
+    ...(rePair ? { rePair: true } : { token: token.trim() || undefined }),
     replaceId: client?.id,
     language: client?.language ?? (locale.startsWith("zh") ? "zh" : "en"),
-  };
+  });
   return {
+    review: current ? client?.candidate : null,
     token,
     setToken,
     replacing,

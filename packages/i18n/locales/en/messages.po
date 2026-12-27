@@ -13408,6 +13408,12 @@ msgstr "Pair a phone"
 
 #: apps/mobile/components/bots/telegram-settings.tsx
 #: apps/web/src/telegram/TelegramSettings.tsx
+#: packages/i18n/src/clients/telegram.ts
+msgid "Pair again"
+msgstr "Pair again"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
 msgid "Pair my account"
 msgstr "Pair my account"
 
@@ -13415,6 +13421,10 @@ msgstr "Pair my account"
 #: apps/web/src/pages/settings/settings-nav.ts
 msgid "Pair phone"
 msgstr "Pair phone"
+
+#: packages/i18n/src/clients/telegram.ts
+msgid "Pair Telegram again?"
+msgstr "Pair Telegram again?"
 
 #: apps/web/src/pages/shell/bots/browser-routing-setting.tsx
 msgid "Pair this computer in Computers settings first."
@@ -18228,6 +18238,10 @@ msgstr "This draft will be lost if you restart the app."
 #: packages/i18n/src/user-error.ts
 msgid "This email already has an account. Sign in the way you did before, then link this sign-in method in settings."
 msgstr "This email already has an account. Sign in the way you did before, then link this sign-in method in settings."
+
+#: packages/i18n/src/clients/telegram.ts
+msgid "This ends the current Mini App sign-in and unlinks groups. The bot token and chat history will stay."
+msgstr "This ends the current Mini App sign-in and unlinks groups. The bot token and chat history will stay."
 
 #: packages/i18n/src/bots/agent-import-errors.ts
 msgid "This export is newer than Rakazo can read. Update Rakazo and try again."

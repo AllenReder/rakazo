@@ -13409,6 +13409,12 @@ msgstr "配對手機"
 
 #: apps/mobile/components/bots/telegram-settings.tsx
 #: apps/web/src/telegram/TelegramSettings.tsx
+#: packages/i18n/src/clients/telegram.ts
+msgid "Pair again"
+msgstr "重新配對"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
 msgid "Pair my account"
 msgstr "配對我的帳號"
 
@@ -13416,6 +13422,10 @@ msgstr "配對我的帳號"
 #: apps/web/src/pages/settings/settings-nav.ts
 msgid "Pair phone"
 msgstr "配對手機"
+
+#: packages/i18n/src/clients/telegram.ts
+msgid "Pair Telegram again?"
+msgstr "重新配對 Telegram？"
 
 #: apps/web/src/pages/shell/bots/browser-routing-setting.tsx
 msgid "Pair this computer in Computers settings first."
@@ -18229,6 +18239,10 @@ msgstr "重新啟動應用程式後，這份草稿將會遺失。"
 #: packages/i18n/src/user-error.ts
 msgid "This email already has an account. Sign in the way you did before, then link this sign-in method in settings."
 msgstr "此電子郵件已有帳號。請以先前的方式登入，然後在設定中連結此登入方式。"
+
+#: packages/i18n/src/clients/telegram.ts
+msgid "This ends the current Mini App sign-in and unlinks groups. The bot token and chat history will stay."
+msgstr "目前的迷你應用程式會登出，並解除群組連結。機器人權杖和聊天記錄都會保留。"
 
 #: packages/i18n/src/bots/agent-import-errors.ts
 msgid "This export is newer than Rakazo can read. Update Rakazo and try again."

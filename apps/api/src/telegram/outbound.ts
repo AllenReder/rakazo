@@ -193,8 +193,9 @@ export async function follow(receiver: Receiver, route: Route) {
     } catch (error) {
       if (signal.aborted) return;
       if (error instanceof IsolationError) {
-        if (!route.groupId)
-          await bestEffort("mark changed Telegram thread", issue(receiver, "moved"));
+        if (route.groupId)
+          await bestEffort("suspend inaccessible Telegram group", pauseGroup(receiver, route));
+        else await bestEffort("mark changed Telegram thread", issue(receiver, "moved"));
         return;
       }
       if (error instanceof TelegramRequestError) retryAfter = error.retryAfter;

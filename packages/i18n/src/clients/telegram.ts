@@ -33,3 +33,25 @@ export function telegramOptions() {
     ] as const,
   };
 }
+
+export function telegramConfirmation(
+  action: { kind: "profile" | "disconnect" | "rePair" } | { kind: "unlinkGroup"; name: string },
+) {
+  if (action.kind === "profile")
+    return {
+      title: t`Update the public Telegram name and photo?`,
+      description: t`Anyone who finds the Telegram bot can see its name and photo.`,
+      confirmLabel: t`Update`,
+    };
+  if (action.kind === "rePair")
+    return {
+      title: t`Pair Telegram again?`,
+      description: t`This ends the current Mini App sign-in and unlinks groups. The bot token and chat history will stay.`,
+      confirmLabel: t`Pair again`,
+    };
+  return {
+    title: action.kind === "unlinkGroup" ? t`Unlink ${action.name}?` : t`Disconnect Telegram?`,
+    description: t`New messages will stop syncing. Existing chats will stay.`,
+    confirmLabel: action.kind === "unlinkGroup" ? t`Unlink` : t`Disconnect`,
+  };
+}

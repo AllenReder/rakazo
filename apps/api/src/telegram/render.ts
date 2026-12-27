@@ -5,12 +5,30 @@ import { isApprovalAskBlock, isSecretAskBlock, speakable } from "@rakazo/core";
 import { bestEffort } from "@rakazo/logging";
 import type { Button, Card } from "./cards.js";
 import { button, deliverCard, openButton, receipt, remember } from "./cards.js";
+import { digest } from "./connections.js";
 import { fileUnavailable, sendFile, speak } from "./media.js";
 import { formatSteps } from "./progress.js";
 import type { Chat } from "./session.js";
 import { compact } from "./session.js";
 
 type Ask = Extract<MessageBlock, { kind: "ask" }>;
+/** Bind a one-time decision to both the effect and the review text the owner saw. */
+export function approvalVersion(ask: Ask) {
+  return digest(
+    JSON.stringify([
+      ask.approvalEffectId,
+      ask.text,
+      ask.detail,
+      ask.actions,
+      ask.receipt,
+      ask.emailEnvelope,
+      ask.outgoingDraft,
+      ask.instructionUpdate,
+      ask.routineUpdate,
+    ]),
+  );
+}
+
 export function askCard(
   chat: Chat,
   message: ThreadMessage,
@@ -61,6 +79,7 @@ export function askCard(
   const title = approval ? t("需要确认", "Approval needed") : t("需要你回答", "Your input");
   const body = [title, heading, ask.detail].filter(Boolean).join("\n\n");
   if (approval) {
+    const version = approvalVersion(ask);
     const buttons =
       isApprovalAskBlock(ask) &&
       body.length <= 4000 &&
@@ -79,10 +98,15 @@ export function askCard(
                 button(
                   t("允许一次", "Allow once"),
                   "answer",
-                  { id, run, value: "allow" },
+                  { id, run, version, value: "allow" },
                   "success",
                 ),
-                button(t("拒绝", "Decline"), "answer", { id, run, value: "deny" }, "danger"),
+                button(
+                  t("拒绝", "Decline"),
+                  "answer",
+                  { id, run, version, value: "deny" },
+                  "danger",
+                ),
               ],
             ]
           : []),

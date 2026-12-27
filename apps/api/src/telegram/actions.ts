@@ -24,8 +24,8 @@ import {
   statusCard,
 } from "./menus.js";
 import { draftId, formatSteps } from "./progress.js";
-import { askCard, messageAt, messageSummary, visibleText } from "./render.js";
-import { routines } from "./routines.js";
+import { approvalVersion, askCard, messageAt, messageSummary, visibleText } from "./render.js";
+import { routines, routineVersion } from "./routines.js";
 import type { Chat } from "./session.js";
 import { compact } from "./session.js";
 
@@ -90,7 +90,16 @@ async function answer(chat: Chat, action: Action, nonce: string, edit?: number) 
     expectedThreadId: route.threadId,
     clientNonce: nonce,
   };
-  if (msg.approvalEffectId) {
+  if (msg.approvalEffectId || action.version) {
+    if (!msg.approvalEffectId || !action.version || action.version !== approvalVersion(msg))
+      return showCard(chat, {
+        text: t(
+          "这项请求已变更，请核对最新内容。",
+          "This request changed. Review the latest version.",
+        ),
+        rows: [openButton(chat, t("打开请求", "Open request"), `message:${current.id}`)],
+        silent: true,
+      });
     if (
       route.groupId ||
       !isApprovalAskBlock(msg) ||
@@ -416,6 +425,8 @@ export async function perform(chat: Chat, action: Action, nonce: string, edit?: 
           await rpc.routines.stopRun({ botId, routineId: task.id, runId: action.run });
         return routines(chat, { command: "routine", id: task.id }, edit);
       }
+      if (action.version !== routineVersion(task))
+        return routines(chat, { command: "routine", id: task.id }, edit);
       if (command === "run") {
         if (task.activeRunId) return routines(chat, { command: "routine", id: task.id }, edit);
         await rpc.routines.testRun({ routineId: task.id, clientNonce: nonce });

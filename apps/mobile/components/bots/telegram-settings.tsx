@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import type { ConnectionPrompt, TelegramChange } from "@rakazo/chat-ui/telegram";
 import { useTelegramSetup } from "@rakazo/chat-ui/telegram";
-import { telegramIssue, telegramOptions } from "@rakazo/i18n/telegram";
+import { telegramConfirmation, telegramIssue, telegramOptions } from "@rakazo/i18n/telegram";
 import { useState } from "react";
 import { Alert, Linking } from "react-native";
 import { errorText } from "../../lib/api/user-error";
@@ -35,38 +35,24 @@ export function TelegramSettings({ botId }: { botId: string }) {
   });
   const connect = useSave({
     sensitive: true,
-    save: (_, send) => send("telegramClient/connect", setup.connect),
+    save: (rePair: boolean, send) => send("telegramClient/connect", setup.connect(rePair)),
     stale: [read.queryKey],
     onSaved: setup.created,
     onFailed: (err) => Alert.alert(t`Could not connect Telegram`, errorText(err)),
   });
   const busy = connect.pending || update.pending;
   const options = telegramOptions();
-  const review = client?.candidate;
+  const review = setup.review;
   function confirm(action: ConnectionPrompt) {
-    Alert.alert(
-      action.kind === "profile"
-        ? t`Update the public Telegram name and photo?`
-        : action.kind === "disconnect"
-          ? t`Disconnect Telegram?`
-          : t`Unlink ${action.name}?`,
-      action.kind === "profile"
-        ? t`Anyone who finds the Telegram bot can see its name and photo.`
-        : t`New messages will stop syncing. Existing chats will stay.`,
-      [
-        { text: t`Cancel`, style: "cancel" },
-        {
-          text:
-            action.kind === "profile"
-              ? t`Update`
-              : action.kind === "disconnect"
-                ? t`Disconnect`
-                : t`Unlink`,
-          style: action.kind === "profile" ? "default" : "destructive",
-          onPress: () => update.run(action),
-        },
-      ],
-    );
+    const { title, description, confirmLabel } = telegramConfirmation(action);
+    Alert.alert(title, description, [
+      { text: t`Cancel`, style: "cancel" },
+      {
+        text: confirmLabel,
+        style: action.kind === "profile" ? "default" : "destructive",
+        onPress: () => (action.kind === "rePair" ? connect.run(true) : update.run(action)),
+      },
+    ]);
   }
   const open = (url: string) =>
     void Linking.openURL(url).catch(() => Alert.alert(t`Could not open Telegram`));
@@ -110,7 +96,7 @@ export function TelegramSettings({ botId }: { botId: string }) {
           }
           disabled={busy || !setup.token.trim()}
           tinted
-          onPress={() => connect.run()}
+          onPress={() => connect.run(false)}
         />
       ) : null}
       {expanded && setup.replacing ? (
@@ -155,7 +141,7 @@ export function TelegramSettings({ botId }: { botId: string }) {
                 key="new"
                 title={t`Get a new link`}
                 disabled={busy}
-                onPress={() => connect.run()}
+                onPress={() => connect.run(false)}
               />
             ) : null,
             setup.connected ? (
@@ -225,6 +211,14 @@ export function TelegramSettings({ botId }: { botId: string }) {
                 title={t`Sync name and photo`}
                 disabled={busy}
                 onPress={() => confirm({ kind: "profile" })}
+              />
+            ) : null,
+            setup.connected ? (
+              <SettingsRow
+                key="re-pair"
+                title={t`Pair again`}
+                disabled={busy}
+                onPress={() => confirm({ kind: "rePair" })}
               />
             ) : null,
             <SettingsRow

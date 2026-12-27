@@ -64,6 +64,7 @@ const actionSchema = z.object({
   id: z.string().optional(),
   value: z.string().optional(),
   run: z.string().optional(),
+  version: z.string().optional(),
   selected: z.array(z.string()).optional(),
   page: z.number().int().nonnegative().optional(),
 });

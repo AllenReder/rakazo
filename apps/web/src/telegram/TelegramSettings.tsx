@@ -1,7 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { TelegramChange } from "@rakazo/chat-ui/telegram";
 import { useTelegramSetup } from "@rakazo/chat-ui/telegram";
-import { telegramIssue, telegramOptions } from "@rakazo/i18n/telegram";
+import { telegramConfirmation, telegramIssue, telegramOptions } from "@rakazo/i18n/telegram";
 import {
   Button,
   Dialog,
@@ -35,7 +35,7 @@ export default function TelegramSettings({ botId, close }: { botId: string; clos
   const setup = useTelegramSetup(botId, client, i18n.locale);
   const connect = useSave({
     sensitive: true,
-    save: (_, rpc) => rpc.telegramClient.connect(setup.connect),
+    save: (rePair: boolean, rpc) => rpc.telegramClient.connect(setup.connect(rePair)),
     stale: [query.queryKey],
     onSaved: setup.created,
     failed: t`Could not connect Telegram`,
@@ -57,7 +57,7 @@ export default function TelegramSettings({ botId, close }: { botId: string; clos
   const ask = setup.confirm;
   const issue = telegramIssue(client?.issue);
   const invite = setup.link;
-  const review = client?.candidate;
+  const review = setup.review;
   const openInTelegram = (url: string) => window.open(url, "_blank", "noopener,noreferrer");
   return (
     <>
@@ -87,7 +87,7 @@ export default function TelegramSettings({ botId, close }: { botId: string; clos
               className="space-y-4"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (!busy && setup.token.trim()) connect.run();
+                if (!busy && setup.token.trim()) connect.run(false);
               }}
             >
               <Field>
@@ -174,6 +174,11 @@ export default function TelegramSettings({ botId, close }: { botId: string; clos
                           <Trans>Sync name and photo</Trans>
                         </DropdownMenuItem>
                       ) : null}
+                      {setup.connected ? (
+                        <DropdownMenuItem onClick={() => setup.setConfirm({ kind: "rePair" })}>
+                          <Trans>Pair again</Trans>
+                        </DropdownMenuItem>
+                      ) : null}
                       <DropdownMenuItem onClick={() => setup.setReplacing(true)}>
                         <Trans>Replace token</Trans>
                       </DropdownMenuItem>
@@ -205,7 +210,7 @@ export default function TelegramSettings({ botId, close }: { botId: string; clos
                   >
                     <Trans>Pair my account</Trans>
                   </Button>
-                  <Button variant="ghost" disabled={busy} onClick={() => connect.run()}>
+                  <Button variant="ghost" disabled={busy} onClick={() => connect.run(false)}>
                     <Trans>Get a new link</Trans>
                   </Button>
                 </div>
@@ -227,7 +232,7 @@ export default function TelegramSettings({ botId, close }: { botId: string; clos
                   <Button
                     disabled={busy}
                     variant={invite ? "ghost" : "default"}
-                    onClick={() => connect.run()}
+                    onClick={() => connect.run(false)}
                   >
                     <Trans>Get a new link</Trans>
                   </Button>
@@ -306,29 +311,11 @@ export default function TelegramSettings({ botId, close }: { botId: string; clos
       </Dialog>
       {ask ? (
         <ConfirmDialog
-          title={
-            ask.kind === "profile"
-              ? t`Update the public Telegram name and photo?`
-              : ask.kind === "disconnect"
-                ? t`Disconnect Telegram?`
-                : t`Unlink ${ask.name}?`
-          }
-          description={
-            ask.kind === "profile"
-              ? t`Anyone who finds the Telegram bot can see its name and photo.`
-              : t`New messages will stop syncing. Existing chats will stay.`
-          }
+          {...telegramConfirmation(ask)}
           variant={ask.kind === "profile" ? "default" : "destructive"}
-          confirmLabel={
-            ask.kind === "profile"
-              ? t`Update`
-              : ask.kind === "disconnect"
-                ? t`Disconnect`
-                : t`Unlink`
-          }
           onCancel={() => setup.setConfirm(null)}
           busy={busy}
-          onConfirm={() => update.run(ask)}
+          onConfirm={() => (ask.kind === "rePair" ? connect.run(true) : update.run(ask))}
         />
       ) : null}
     </>
