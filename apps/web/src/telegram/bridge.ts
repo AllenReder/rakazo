@@ -1,17 +1,14 @@
 import { applyResolvedAppearance, uiAppearancePreference } from "../lib/preferences/ui-appearance";
+import { post } from "./native";
 import "./telegram.css";
 
 type Receive = (event: string, params?: Record<string, unknown>) => void;
 type Native = Window & {
-  TelegramWebviewProxy?: { postEvent: (event: string, data: string) => void };
   Telegram?: { WebView?: { receiveEvent: Receive } };
   TelegramGameProxy?: { receiveEvent: Receive };
   TelegramGameProxy_receiveEvent?: Receive;
 };
 const host = window as Native;
-const post = (event: string, data: Record<string, unknown> = {}) => {
-  host.TelegramWebviewProxy?.postEvent(event, JSON.stringify(data));
-};
 
 function applyTheme(theme: unknown) {
   if (
@@ -30,7 +27,7 @@ function applyTheme(theme: unknown) {
 }
 
 export function telegramBridge() {
-  if (!host.TelegramWebviewProxy) return;
+  if (!document.documentElement.dataset.telegram) return;
   const root = document.documentElement;
   // A closing warning belongs to unfinished edits, including form fields in a sheet.
   const edits = new Set<HTMLElement>();
@@ -66,6 +63,7 @@ export function telegramBridge() {
   };
   document.addEventListener("click", refresh, true);
   document.addEventListener("keyup", refresh, true);
+  document.addEventListener("submit", refresh, true);
   const receive: Receive = (event, data = {}) => {
     if (event === "back_button_pressed") {
       const focused = document.activeElement;
@@ -80,7 +78,11 @@ export function telegramBridge() {
         return;
       }
       const panel = document.querySelector('aside[data-panel]:not([data-panel="closed"])');
-      if (overlay || panel) {
+      const drawer =
+        matchMedia("(max-width: 767px)").matches &&
+        document.querySelector('[data-space-switch="sidebar"]:not([inert])');
+      const computer = document.querySelector("[data-computer-close]");
+      if (overlay || panel || drawer || computer) {
         const escapeKey = new KeyboardEvent("keydown", {
           key: "Escape",
           bubbles: true,
@@ -88,7 +90,7 @@ export function telegramBridge() {
         });
         (focused ?? document).dispatchEvent(escapeKey);
         refresh();
-        if (overlay || escapeKey.defaultPrevented) return;
+        if (overlay || drawer || computer || escapeKey.defaultPrevented) return;
         if (panel && Array.from(edits).some((node) => panel.contains(node))) return;
       }
       if (history.state?.idx > 0) history.back();

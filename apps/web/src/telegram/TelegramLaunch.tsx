@@ -3,6 +3,7 @@ import { Button, SectionHeading } from "@rakazo/ui-web";
 import { useEffect, useState } from "react";
 import { PageLoading } from "../components/PageLoading";
 import { selectSpace } from "../lib/query/rpc";
+import { post } from "./native";
 import { telegramDestination } from "./navigation";
 import { takeTelegramLaunch } from "./startup";
 
@@ -55,9 +56,15 @@ export default function TelegramLaunch() {
         <SectionHeading variant="title">
           <Trans>Reopen Rakazo from your paired Telegram bot</Trans>
         </SectionHeading>
-        <Button onClick={() => window.location.replace("/app")} variant="outline">
-          <Trans>Use regular sign-in</Trans>
-        </Button>
+        {document.documentElement.dataset.telegram ? (
+          <Button onClick={() => post("web_app_close")} variant="outline">
+            <Trans>Close</Trans>
+          </Button>
+        ) : (
+          <Button onClick={() => window.location.replace("/app")} variant="outline">
+            <Trans>Use regular sign-in</Trans>
+          </Button>
+        )}
       </div>
     </main>
   );

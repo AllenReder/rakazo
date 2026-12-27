@@ -25,6 +25,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Notice } from "../components/Notice";
 import { useSave, useSpaceQueries } from "../lib/query/query";
 import { SettingsCard, SwitchRow } from "../pages/shell/bots/bot-settings-sections";
+import { openTelegramLink } from "./native";
 
 export default function TelegramSettings({ botId, close }: { botId: string; close: () => void }) {
   const { t, i18n } = useLingui();
@@ -58,7 +59,9 @@ export default function TelegramSettings({ botId, close }: { botId: string; clos
   const issue = telegramIssue(client?.issue);
   const invite = setup.link;
   const review = setup.review;
-  const openInTelegram = (url: string) => window.open(url, "_blank", "noopener,noreferrer");
+  const openInTelegram = (url: string) => {
+    if (!openTelegramLink(url)) window.open(url, "_blank", "noopener,noreferrer");
+  };
   return (
     <>
       <Dialog
@@ -98,6 +101,9 @@ export default function TelegramSettings({ botId, close }: { botId: string; clos
                   <a
                     className="inline-flex items-center gap-1 text-body text-muted-foreground hover:underline"
                     href="https://t.me/BotFather"
+                    onClick={(event) => {
+                      if (openTelegramLink(event.currentTarget.href)) event.preventDefault();
+                    }}
                     target="_blank"
                     rel="noreferrer"
                   >
@@ -137,21 +143,28 @@ export default function TelegramSettings({ botId, close }: { botId: string; clos
             <>
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="truncate font-medium">@{client.username}</p>
-                  <p className="truncate text-body text-muted-foreground">
+                  {setup.connected ? (
+                    <a
+                      className="inline-flex max-w-full items-center gap-1 font-medium hover:underline"
+                      href={`https://t.me/${client.username}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={t`Open Telegram`}
+                      onClick={(event) => {
+                        if (openTelegramLink(event.currentTarget.href)) event.preventDefault();
+                      }}
+                    >
+                      <span className="break-all">@{client.username}</span>
+                      <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground" />
+                    </a>
+                  ) : (
+                    <p className="break-all font-medium">@{client.username}</p>
+                  )}
+                  <p className="break-words text-body text-muted-foreground">
                     {client.ownerName ?? t`Waiting for pairing`}
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
-                  {setup.connected ? (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => openInTelegram(`https://t.me/${client.username}`)}
-                    >
-                      <Trans>Open Telegram</Trans>
-                    </Button>
-                  ) : null}
                   <DropdownMenu>
                     <DropdownMenuTrigger
                       render={

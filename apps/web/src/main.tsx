@@ -30,7 +30,7 @@ installPreloadRecovery(window, undefined, voiceWorkInProgress);
 clientUpdates().install();
 const launching = window.location.pathname === "/telegram";
 const TelegramLaunch = lazy(() => import("./telegram/TelegramLaunch"));
-if ("TelegramWebviewProxy" in window) {
+if (document.documentElement.dataset.telegram) {
   void import("./telegram/bridge").then(({ telegramBridge }) => telegramBridge());
 } else if (!launching) registerServiceWorker();
 lockStandaloneZoom();
