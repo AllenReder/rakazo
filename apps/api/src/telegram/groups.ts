@@ -267,7 +267,7 @@ export function groupMenu(chat: Chat): Card {
         button(t("置顶消息", "Pins"), "pins"),
         button(t("群文件", "Files"), "files"),
       ],
-      [button(t("标为已读", "Mark read"), "read"), button(t("标为未读", "Mark unread"), "unread")],
+      [button(t("跨设备会话设置", "Chat settings across devices"), "alerts")],
       openButton(chat, t("在 Rakazo 中打开", "Open in Rakazo")),
     ],
   };

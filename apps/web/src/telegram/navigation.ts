@@ -1,3 +1,5 @@
+import { WORKSPACE_APPS } from "@rakazo/contracts";
+
 const routeId = /^[A-Za-z0-9_-]{1,128}$/;
 
 /** A widget may select a view. It must never supply a redirect, an RPC or an operation to perform. */
@@ -15,6 +17,8 @@ export function telegramDestination(botId: string, intent: string | null) {
     return base;
   }
   if (extra.length) return base;
+  const app = WORKSPACE_APPS.find((app) => app.id === view);
+  if (app && !id) return app.webPath;
   switch (view) {
     case "message":
       return id ? `${base}?m=${id}` : base;
@@ -24,8 +28,8 @@ export function telegramDestination(botId: string, intent: string | null) {
       return id ? `${base}?page=${id}` : base;
     case "artifact":
       return id ? `/app/artifacts/${id}` : base;
-    case "collections":
-      return "/app/collections";
+    case "link":
+      return id && /^[a-z0-9-]{1,32}$/.test(id) ? `/app/x/${id}` : base;
     case "files":
       return "/app/artifacts";
     case "models":

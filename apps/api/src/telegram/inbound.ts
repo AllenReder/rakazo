@@ -176,6 +176,7 @@ async function incomingMessage(chat: Chat, messages: TelegramMessage[]) {
       [
         ...menu.map(([name]) => String(name)),
         "bots",
+        "alerts",
         "pins",
         "groups",
         "computer",

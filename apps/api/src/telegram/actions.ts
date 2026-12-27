@@ -10,6 +10,7 @@ import { IsolationError, runAsTenant } from "@rakazo/db";
 import { resolveThreadTarget } from "../threads/thread-target.js";
 import type { Action } from "./cards.js";
 import { button, openButton, remember, showCard } from "./cards.js";
+import { chatSettings } from "./chat-settings.js";
 import { settingsChanged } from "./connections.js";
 import { downloadFile, files, fileVersions } from "./files.js";
 import { bindGroup, createGroup, groupMenu, guardGroup, linkedGroupCard } from "./groups.js";
@@ -286,6 +287,13 @@ export async function perform(chat: Chat, action: Action, nonce: string, edit?: 
       });
     }
   }
+  if (
+    command === "alerts" ||
+    command === "muteChat" ||
+    command === "pinChat" ||
+    command === "snooze"
+  )
+    return show(await chatSettings(chat, action));
   if (command === "read" || command === "unread") {
     if (command === "unread") {
       await rpc.threads.markUnread({ ...target, messageId: id });
@@ -371,7 +379,7 @@ export async function perform(chat: Chat, action: Action, nonce: string, edit?: 
       return;
     }
     case "app":
-      return show(shortcuts(chat));
+      return show(await shortcuts(chat));
     case "bots":
       return show(await botDirectory(chat, action));
     case "home":

@@ -1,7 +1,11 @@
+import { enabledWorkspaceApps } from "@rakazo/contracts";
 import {
   answerableAskMessageIds,
   botModelState,
+  chatSnoozed,
   formatCompactDuration,
+  isRunWaitingOnUser,
+  isRunWorking,
   modelOptionKey,
   parseModelOptionKey,
 } from "@rakazo/core";
@@ -43,10 +47,25 @@ export function home(chat: Chat, name: string, welcome = false, waiting = 0): Ca
   };
 }
 
-export function shortcuts(chat: Chat): Card {
+export async function shortcuts(chat: Chat): Promise<Card> {
   const { t } = chat;
   const jump = (target: string, zh: string, en: string) => openButton(chat, t(zh, en), target);
   const enabled = Boolean(miniAppUrl(chat.deps.env.webOrigin, chat.client.id));
+  const account = enabled ? await chat.rpc.me() : undefined;
+  const names = {
+    dashboard: t("概览", "Dashboard"),
+    calendar: t("日历", "Calendar"),
+    mail: t("邮件", "Mail"),
+    collections: t("列表", "Collections"),
+  };
+  const apps = enabledWorkspaceApps(account?.labs).flatMap(({ id }) =>
+    openButton(chat, names[id], id),
+  );
+  const custom =
+    account?.navLinks.flatMap((link) => openButton(chat, link.label, `link:${link.id}`)) ?? [];
+  const links = Array.from({ length: Math.ceil(custom.length / 2) }, (_, i) =>
+    custom.slice(i * 2, i * 2 + 2),
+  );
   return {
     text: enabled
       ? t("Rakazo 快捷入口", "Rakazo shortcuts")
@@ -56,11 +75,13 @@ export function shortcuts(chat: Chat): Card {
         ),
     rows: [
       [...jump("inbox", "收件箱", "Inbox"), ...jump("search", "搜索", "Search")],
+      apps,
       [...jump("computer", "电脑", "Computer"), ...jump("files", "文件库", "Files")],
       [...jump("skills", "技能", "Skills"), ...jump("integrations", "集成", "Integrations")],
       [...jump("memory", "记忆", "Memory"), ...jump("voice", "语音与通话", "Voice and calls")],
       [...jump("confirmations", "审批规则", "Approvals"), ...jump("vault", "保管库", "Vault")],
       [...jump("collections", "列表", "Collections"), ...jump("groups", "新建群聊", "New group")],
+      ...links,
       [
         button(t("其他助手", "Other bots"), "bots"),
         button(t("已连接的群", "Linked groups"), "groups"),
@@ -72,26 +93,78 @@ export function shortcuts(chat: Chat): Card {
 
 export async function botDirectory(chat: Chat, action: Action): Promise<Card> {
   const { client, actor, t, deps } = chat;
-  const linked = await deps.prisma.telegramClient.findMany({
-    where: {
-      userId: actor.userId,
-      ownerId: client.ownerId,
-      id: { not: client.id },
-      bot: { userId: actor.userId, spaceId: actor.spaceId, archivedAt: null },
-    },
-    select: { username: true, bot: { select: { name: true } } },
-    orderBy: { bot: { name: "asc" } },
-  });
-  const links = linked.map((b) => [
-    { text: compact(b.bot.name, 58), url: `https://t.me/${b.username}` },
+  const [connections, bots] = await Promise.all([
+    deps.prisma.telegramClient.findMany({
+      where: {
+        userId: actor.userId,
+        ownerId: client.ownerId,
+        id: { not: client.id },
+        bot: { userId: actor.userId, spaceId: actor.spaceId, archivedAt: null },
+        routes: { some: { groupId: null, paused: false } },
+      },
+      select: { username: true, botId: true, telegramBotId: true },
+    }),
+    chat.rpc.bots.list(),
   ]);
+  const addresses = new Map(
+    connections
+      .filter((c) => !deps.env.telegramMessagingIds?.includes(c.telegramBotId))
+      .map((c) => [c.botId, c.username]),
+  );
+  const now = Date.now();
+  const linked = bots
+    .flatMap((bot) => {
+      const username = addresses.get(bot.id);
+      if (!username) return [];
+      const status = bot.threadStatus ?? bot.status;
+      const snoozed = chatSnoozed(bot, now);
+      const waiting = !snoozed && isRunWaitingOnUser(status);
+      const unread = !snoozed && bot.unread;
+      const working = !snoozed && isRunWorking(status);
+      const state = snoozed
+        ? t("稍后", "Snoozed")
+        : waiting
+          ? status === "waiting_takeover"
+            ? t("等待接管", "Take over")
+            : t("待回答", "Needs input")
+          : working
+            ? t("进行中", "Running")
+            : unread
+              ? t("未读", "Unread")
+              : "";
+      const label = [compact(bot.name, 38), state].filter(Boolean).join(" · ");
+      return [
+        {
+          text: unread ? `● ${label}` : label,
+          url: `https://t.me/${username}`,
+          bot,
+          waiting,
+          unread,
+          working,
+          snoozed,
+        },
+      ];
+    })
+    .sort(
+      (a, b) =>
+        Number(a.snoozed) - Number(b.snoozed) ||
+        Number(b.waiting) - Number(a.waiting) ||
+        Number(b.unread) - Number(a.unread) ||
+        Number(b.bot.pinned) - Number(a.bot.pinned) ||
+        Number(b.working) - Number(a.working) ||
+        b.bot.updatedAt.localeCompare(a.bot.updatedAt),
+    );
+  const links = linked.map(({ text, url }) => [{ text, url }]);
   return {
     text: linked.length
-      ? t("点选助手，打开对应的私聊。", "Choose a bot to open its own private chat.")
+      ? t("已配对的其他助手", "Other paired bots")
       : t("还没有其他已配对的助手。", "No other bots are paired yet."),
     rows: [
       ...pageOf(chat, action, links),
-      openButton(chat, t("所有会话", "All chats"), "inbox"),
+      [
+        button(t("刷新", "Refresh"), "bots", { page: action.page }),
+        ...openButton(chat, t("所有会话", "All chats"), "inbox"),
+      ],
       back(chat, "app"),
     ],
   };
@@ -200,8 +273,8 @@ export function helpCard(chat: Chat): Card {
   const { t, client } = chat;
   return {
     text: t(
-      `直接聊天，或引用原消息继续。\n\n/menu  快捷菜单\n/app  收件箱、工具和应用\n/bots  打开其他助手的私聊\n/status  查看进度、停止任务\n/retry  重试失败的回复\n/model  切换模型和思考强度\n/tasks  管理定时任务\n/files  获取文件\n/search 关键词  搜索本会话\n/history  浏览历史和置顶消息\n/read  同步已读进度\n/unread  标为未读\n/pin  引用消息置顶或取消\n/react  引用消息用表情回应\n/listen  朗读引用的回复\n/settings  通知与语音\n\n多助手群聊\n将已配对助手添加到只有你的私人群里，给其中一个助手管理员权限，然后在群内发送 /bind@${client.username}。`,
-      `Send a message, or quote one to follow up.\n\n/menu  Quick menu\n/app  Inbox, tools and apps\n/bots  Open another bot\n/status  Review or stop active work\n/retry  Retry a failed reply\n/model  Change model or thinking\n/tasks  Manage routines\n/files  Get files\n/search query  Search this chat\n/history  Recent and pinned messages\n/read  Mark delivered messages read\n/unread  Mark unread\n/pin  Reply to pin or unpin\n/react  Reply with a reaction\n/listen  Read the quoted reply aloud\n/settings  Notifications and voice\n\nFor groups, add your paired bots to a private group with just you. Make one an admin, then send /bind@${client.username} there.`,
+      `直接聊天，或引用原消息继续。\n\n/menu  快捷菜单\n/app  收件箱、工具和应用\n/bots  打开其他助手的私聊\n/status  查看进度、停止任务\n/retry  重试失败的回复\n/model  切换模型和思考强度\n/tasks  管理定时任务\n/files  获取文件\n/search 关键词  搜索本会话\n/history  浏览历史和置顶消息\n/read  同步已读进度\n/unread  标为未读\n/pin  引用消息置顶或取消\n/react  引用消息用表情回应\n/listen  朗读引用的回复\n/settings  通知与语音\n/alerts  跨设备会话设置\n\n多助手群聊\n将已配对助手添加到只有你的私人群里，给其中一个助手管理员权限，然后在群内发送 /bind@${client.username}。`,
+      `Send a message, or quote one to follow up.\n\n/menu  Quick menu\n/app  Inbox, tools and apps\n/bots  Open another bot\n/status  Review or stop active work\n/retry  Retry a failed reply\n/model  Change model or thinking\n/tasks  Manage routines\n/files  Get files\n/search query  Search this chat\n/history  Recent and pinned messages\n/read  Mark delivered messages read\n/unread  Mark unread\n/pin  Reply to pin or unpin\n/react  Reply with a reaction\n/listen  Read the quoted reply aloud\n/settings  Notifications and voice\n/alerts  Chat settings across devices\n\nFor groups, add your paired bots to a private group with just you. Make one an admin, then send /bind@${client.username} there.`,
     ),
     rows: [back(chat)],
   };
@@ -246,6 +319,7 @@ export function settingsCard(chat: Chat): Card {
         button(t("已连接的群", "Linked groups"), "groups"),
         button(t("导出对话", "Export chat"), "export"),
       ],
+      [button(t("跨设备会话设置", "Chat settings across devices"), "alerts")],
       openButton(chat, t("助手设置", "Bot settings"), "bot"),
       openButton(chat, t("所有设置", "All settings"), "settings"),
       back(chat),

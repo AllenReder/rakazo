@@ -431,4 +431,106 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("Telegram history", () => {
       expect.objectContaining({ kind: "file", artifactId: latest.id }),
     );
   });
+
+  it("clears the buttons of an unanswered question stopped on the web, including its on-demand Telegram review", async () => {
+    const { telegram, botId } = fixture;
+    await connect();
+    await rpc("threads/send", {
+      botId,
+      text: "tappable choices",
+      clientNonce: "stop-active-request",
+    });
+    const first = await vi.waitFor(() => {
+      const req = telegram.requests.find(
+        (r) =>
+          r.method === "sendMessage" &&
+          r.reply_markup?.inline_keyboard.flat().some((b) => b.text.includes("Berlin")),
+      );
+      expect(req).toBeDefined();
+      return req!;
+    }, wait);
+    const [status] = await send({ message: dm("/status", 3011) });
+    const [copy] = await press(status!, (l) => l.startsWith("Review"));
+    expect(copy!.message_id).not.toBe(first.message_id);
+    await rpc("threads/stop", { botId });
+    await vi.waitFor(() => {
+      const retired = telegram.requests
+        .filter(
+          (r) => r.method === "editMessageReplyMarkup" && !r.reply_markup?.inline_keyboard.length,
+        )
+        .map((r) => r.message_id);
+      expect(retired).toEqual(expect.arrayContaining([first.message_id, copy!.message_id]));
+    }, wait);
+    await press(first, (l) => l.includes("Berlin"));
+    const after = await rpc("threads/get", { botId });
+    expect(after.activeRuns).toHaveLength(0);
+    expect(
+      after.messages.some(
+        (m) => m.role === "user" && m.blocks.some((b) => b.kind === "text" && b.text === "Berlin"),
+      ),
+    ).toBe(false);
+  });
+
+  it("changes shared chat preferences without changing the bot's own Telegram switches", async () => {
+    await connect();
+    const { botId } = fixture;
+    const info = () => rpc("bots/get", { botId });
+    const previous = await info();
+    const client = await rpc("telegramClient/get", { botId });
+    const [menu] = await send({ message: dm("/alerts", 700) });
+    const [pinned] = await press(menu!, (l) => l === (previous.pinned ? "Unpin chat" : "Pin chat"));
+    expect((await info()).pinned).toBe(!previous.pinned);
+    const [muted] = await press(pinned!, (l) => l === "Mute chat");
+    expect((await info()).muted).toBe(true);
+    const [snoozed] = await press(muted!, (l) => l === "Snooze 1 h");
+    expect(Date.parse((await info()).snoozedUntil!)).toBeGreaterThan(Date.now() + 3500_000);
+    await press(snoozed!, (l) => l === "Unsnooze");
+    expect((await info()).snoozedUntil).toBeNull();
+    expect(await rpc("telegramClient/get", { botId })).toEqual(client);
+    await rpc("threads/mute", { botId, muted: false });
+    await rpc("bots/update", { botId, pinned: previous.pinned });
+  });
+
+  it("links only enabled workspace apps and paired bots, with attention state but no private message snippets", async () => {
+    const { app, cookie, second } = fixture;
+    const other = await rpc("bots/create", {
+      name: "Assistant two",
+      instructions: "",
+      description: "",
+      notifyOnFinish: true,
+    });
+    await discardBotIntroRun(app, cookie, other.id);
+    await connect();
+    const [menu] = await send({ message: dm("/app", 706) });
+    const apps = menu!
+      .reply_markup!.inline_keyboard.flat()
+      .flatMap((b) => (b.web_app ? [new URL(b.web_app.url).searchParams.get("open")] : []));
+    expect(apps).toContain("calendar");
+    expect(apps).toContain("link:manual");
+    expect(apps).not.toContain("dashboard");
+    expect(apps).not.toContain("mail");
+    const [empty] = await send({ message: dm("/bots", 707) });
+    expect(
+      empty!.reply_markup!.inline_keyboard.flat().some((b) => b.url?.includes(second.username)),
+    ).toBe(false);
+    await rpc("telegramClient/update", await fixture.requestPairing(other.id, second));
+    await rpc("threads/send", {
+      botId: other.id,
+      text: "pick from these cities",
+      clientNonce: "directory-pending",
+    });
+    await vi.waitFor(
+      async () =>
+        expect((await rpc("threads/get", { botId: other.id })).run?.status).toBe("waiting_input"),
+      wait,
+    );
+    const [directory] = await send({ message: dm("/bots", 708) });
+    const link = directory!
+      .reply_markup!.inline_keyboard.flat()
+      .find((b) => b.url === `https://t.me/${second.username}`);
+    expect(link?.text).toContain(other.name);
+    expect(link?.text).toContain("Needs input");
+    expect(JSON.stringify(directory)).not.toContain("Berlin");
+    await rpc("threads/stop", { botId: other.id });
+  });
 });
