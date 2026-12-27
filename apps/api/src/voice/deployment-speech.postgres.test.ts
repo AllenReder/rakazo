@@ -1,5 +1,5 @@
 import type { Actor } from "@rakazo/contracts";
-import { asSystem, createDb, runAsTenant } from "@rakazo/db";
+import { asSystem, billingConfiguration, createDb, runAsTenant } from "@rakazo/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { VoiceDeps } from "../calls/voice.js";
 import { effectiveVoiceStatus, synthesizeVoice, transcribeVoice } from "../calls/voice.js";
@@ -10,18 +10,21 @@ suite("hosted speech dispatch (PostgreSQL, offline adapter)", () => {
   let db: ReturnType<typeof createDb>;
   let deps: VoiceDeps;
   const actor = { userId: "fake-speech-user", spaceId: "fake-speech-space" } as Actor;
+  const { plans, allowances } = billingConfiguration()!;
+  const cents = plans.standard.monthlyPriceCents;
+  const allowanceMicros = cents * 100 * allowances.speechPercent;
   const price = {
     model: "fake-model",
     unit: "characters",
     microsPerUnit: 1,
-    maxRequestMicros: 2_000_000,
+    // An unresolved request and any settled usage must exclude a second reservation.
+    maxRequestMicros: allowanceMicros / 2,
     source: "https://pricing.example/speech",
     version: "test-v1",
   };
   const suffix = `${process.pid}-${Date.now()}`;
   const organizations: string[] = [];
   let settings: { modelCreditsEnabled: boolean } | null;
-  /** A Space whose organization pays $20 a month, so its speech allowance is $4. */
   async function plannedSpace(spaceId: string) {
     const system = asSystem(db.prisma);
     const organizationId = `fake-speech-organization-${spaceId}-${suffix}`;
@@ -41,7 +44,7 @@ suite("hosted speech dispatch (PostgreSQL, offline adapter)", () => {
         customerId: `fake-customer-${organizationId}`,
         status: "active",
         byokTier: "standard",
-        byokPriceCents: 2_000,
+        byokPriceCents: cents,
         byokInterval: "month",
         currentPeriodStartsAt: new Date(Date.now() - 86_400_000),
         currentPeriodEndsAt: new Date(Date.now() + 29 * 86_400_000),
@@ -110,8 +113,14 @@ suite("hosted speech dispatch (PostgreSQL, offline adapter)", () => {
             ...deployment,
             pricing: {
               ...deployment.pricing,
-              synthesize: { ...deployment.pricing.synthesize, maxRequestMicros: 5_000_000 },
-              transcribe: { ...deployment.pricing.transcribe, maxRequestMicros: 5_000_000 },
+              synthesize: {
+                ...deployment.pricing.synthesize,
+                maxRequestMicros: allowanceMicros + 1,
+              },
+              transcribe: {
+                ...deployment.pricing.transcribe,
+                maxRequestMicros: allowanceMicros + 1,
+              },
               [operation]: { ...deployment.pricing[operation], maxRequestMicros: 10 },
             },
           },
@@ -173,7 +182,12 @@ suite("hosted speech dispatch (PostgreSQL, offline adapter)", () => {
         state: "estimated",
         accountedMicros: BigInt("Synthetic sample".length),
       },
-      { ...owner, operation: "transcribe", state: "unresolved", accountedMicros: 2_000_000n },
+      {
+        ...owner,
+        operation: "transcribe",
+        state: "unresolved",
+        accountedMicros: BigInt(price.maxRequestMicros),
+      },
     ]);
     expect(await system.billingEntry.count()).toBe(0);
   });

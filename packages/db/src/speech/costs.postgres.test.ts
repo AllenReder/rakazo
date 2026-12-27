@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { billingConfiguration } from "../billing/billing-configuration.js";
 import type { PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
 import { asSystem, runAsSystem, runAsTenant } from "../database/row-security.js";
@@ -12,13 +13,16 @@ suite("operator speech costs (PostgreSQL)", () => {
   const suffix = `${process.pid}-${Date.now()}`;
   const organizationId = `speech-organization-${suffix}`;
   const actor = { userId: "speech-test-account", spaceId: `speech-space-${suffix}` };
-  // A $20 plan includes 20%: $4, or four of these reservations.
-  const limit = 4_000_000n;
+  const { plans, allowances } = billingConfiguration()!;
+  const cents = plans.standard.monthlyPriceCents;
+  const limit = BigInt(cents * 100 * allowances.speechPercent);
+  // Four concurrent reservations should exactly fill the configured standard plan.
+  const reservation = limit / 4n;
   const price = {
     model: "speech-model",
     unit: "characters" as const,
     microsPerUnit: 2,
-    maxRequestMicros: 1_000_000,
+    maxRequestMicros: Number(reservation),
     source: "https://pricing.example/speech",
     version: "test-v1",
   };
@@ -53,7 +57,7 @@ suite("operator speech costs (PostgreSQL)", () => {
         customerId: `speech-customer-${suffix}`,
         status: "active",
         byokTier: "standard",
-        byokPriceCents: 2_000,
+        byokPriceCents: cents,
         byokInterval: "month",
         currentPeriodStartsAt: new Date(Date.now() - 86_400_000),
         currentPeriodEndsAt: new Date(Date.now() + 29 * 86_400_000),
@@ -86,7 +90,7 @@ suite("operator speech costs (PostgreSQL)", () => {
         await db.prisma.$executeRaw`UPDATE speech_costs SET "accountedMicros" = 0 WHERE id = ${id}`,
       ).toBe(0);
     });
-    expect(await used()).toBe(1_000_000n);
+    expect(await used()).toBe(reservation);
     expect(await system.speechCost.count({ where: { spaceId: actor.spaceId } })).toBe(1);
   });
   it("admits only the available allowance under concurrent database requests", async () => {
@@ -182,10 +186,10 @@ suite("operator speech costs (PostgreSQL)", () => {
         ),
       ).rejects.toMatchObject({ kind: "FORBIDDEN" });
     }
-    expect(await used()).toBe(1_000_000n);
+    expect(await used()).toBe(reservation);
     expect(await system.speechCost.findUniqueOrThrow({ where: { id } })).toMatchObject({
       state: "pending",
-      accountedMicros: 1_000_000n,
+      accountedMicros: reservation,
     });
   });
   it("classifies invalid reconciliation evidence and missing cost rows", async () => {
@@ -235,7 +239,7 @@ suite("operator speech costs (PostgreSQL)", () => {
     const pending = await admit();
     const unresolved = await admit();
     await runAsTenant(actor, () => settleSpeech(db.prisma, unresolved, undefined));
-    expect(await used()).toBe(2_000_000n);
+    expect(await used()).toBe(2n * reservation);
     expect((await system.speechCost.findUniqueOrThrow({ where: { id: pending } })).state).toBe(
       "pending",
     );
@@ -246,7 +250,7 @@ suite("operator speech costs (PostgreSQL)", () => {
         reference: "fake-no-charge",
       }),
     );
-    expect(await used()).toBe(1_000_000n);
+    expect(await used()).toBe(reservation);
   });
   it("keeps mismatched and mixed token usage unresolved with evidence intact", async () => {
     const mismatched = await admit();
@@ -265,7 +269,7 @@ suite("operator speech costs (PostgreSQL)", () => {
         "fake-token-request",
       ),
     );
-    expect(await used()).toBe(2_000_000n);
+    expect(await used()).toBe(2n * reservation);
     const row = await system.speechCost.findUniqueOrThrow({ where: { id: tokenId } });
     expect(row).toMatchObject({
       state: "unresolved",
@@ -281,12 +285,12 @@ suite("operator speech costs (PostgreSQL)", () => {
       const id = await runAsTenant(actor, () =>
         admitSpeech(db.prisma, actor, "test-provider", "transcribe", { ...price, unit: "seconds" }),
       );
-      expect(await remainingSpeechAllowance(system, otherSpaceId)).toBe(limit - 2_000_000n);
+      expect(await remainingSpeechAllowance(system, otherSpaceId)).toBe(limit - 2n * reservation);
       await runAsTenant(actor, () =>
         settleSpeech(db.prisma, id, { model: price.model, unit: "seconds", units: 0 }),
       );
       for (const space of [actor.spaceId, otherSpaceId])
-        expect(await remainingSpeechAllowance(system, space)).toBe(limit - 1_000_000n);
+        expect(await remainingSpeechAllowance(system, space)).toBe(limit - reservation);
     } finally {
       await system.space.deleteMany({ where: { id: otherSpaceId } });
     }
@@ -297,7 +301,7 @@ suite("operator speech costs (PostgreSQL)", () => {
     await system.space.create({ data: { id: otherSpaceId, organizationId, name: "Other" } });
     try {
       await system.space.delete({ where: { id: actor.spaceId } });
-      expect(await remainingSpeechAllowance(system, otherSpaceId)).toBe(limit - 1_000_000n);
+      expect(await remainingSpeechAllowance(system, otherSpaceId)).toBe(limit - reservation);
     } finally {
       await system.space.deleteMany({ where: { id: otherSpaceId } });
       await system.space.create({ data: { id: actor.spaceId, organizationId, name: "General" } });
