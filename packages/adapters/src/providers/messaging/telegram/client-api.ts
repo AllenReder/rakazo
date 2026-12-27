@@ -7,6 +7,7 @@ import type {
 import { applyTelegramEntities } from "@chat-adapter/telegram";
 import { abortableDelay, deadlineSignal, readResponseWithin } from "@rakazo/core";
 import { splitMarkdown } from "../../../messaging/markdown-split.js";
+import { profileJpeg } from "../../../notifications/notification-identity.js";
 import { draftPreview, readRichText, richMarkdown } from "./rich-messages.js";
 import { telegramPayloads } from "./telegram-messaging.js";
 
@@ -233,6 +234,19 @@ export class TelegramApi {
         throw new TelegramRequestError("offline");
       }
     }
+  }
+
+  async setProfile(bot: Parameters<typeof profileJpeg>[0] & { name: string }) {
+    const bytes = await profileJpeg(bot, "dark");
+    const data = new FormData();
+    data.set("photo", JSON.stringify({ type: "static", photo: "attach://portrait" }));
+    data.set(
+      "portrait",
+      new Blob([Uint8Array.from(bytes)], { type: "image/jpeg" }),
+      "portrait.jpg",
+    );
+    await this.call("setMyName", { name: Array.from(bot.name).slice(0, 64).join("") });
+    await this.call("setMyProfilePhoto", data);
   }
 
   async draft(chatId: string, draftId: number, text: string, signal: AbortSignal) {

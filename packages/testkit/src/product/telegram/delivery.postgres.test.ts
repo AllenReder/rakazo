@@ -638,4 +638,54 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("Telegram delivery", () => {
       }),
     ).toEqual({ retryOfRunId: sent.runId });
   });
+
+  it("keeps one receiver during an overlapping API rollout and hands both directions to the survivor", async () => {
+    const { botId, telegram } = fixture;
+    await vi.waitFor(() => expect(telegram.receiving).toBe(1), wait);
+    const old = await fixture.startReplica();
+    const replies = (value: string) =>
+      telegram.requests.filter((r) => r.method === "sendMessage" && r.text?.includes(value));
+    try {
+      await rpc("threads/send", {
+        botId,
+        text: "web through the new API",
+        clientNonce: "telegram-multi-api",
+      });
+      await vi.waitFor(() => expect(replies("web through the new API")).toHaveLength(2), wait);
+      expect(telegram.peakReceivers).toBe(1);
+    } finally {
+      await old.stop();
+    }
+    telegram.add({ message: dm("phone after handover", 830) });
+    await received();
+    await vi.waitFor(() => expect(replies("phone after handover")).toHaveLength(1), wait);
+    const snapshot = await rpc("threads/get", { botId });
+    const turns = snapshot.messages.filter(
+      (m) =>
+        m.role === "user" &&
+        m.blocks.some((b) => b.kind === "text" && b.text === "phone after handover"),
+    );
+    expect(turns).toHaveLength(1);
+    expect(replies("web through the new API")).toHaveLength(2);
+    expect(telegram.peakReceivers).toBe(1);
+  }, 35000);
+
+  it("only publishes a profile on request and converts illustrated avatars to real JPEG uploads", async () => {
+    const { telegram, botId } = fixture;
+    const changes = () =>
+      telegram.requests
+        .map((r) => r.method)
+        .filter((m) => m === "setMyName" || m === "setMyProfilePhoto");
+    expect(changes()).toEqual([]);
+    const client = await rpc("telegramClient/get", { botId });
+    await rpc("telegramClient/update", {
+      botId,
+      clientId: client!.id,
+      action: { kind: "profile" },
+    });
+    expect(changes()).toEqual(["setMyName", "setMyProfilePhoto"]);
+    const image = telegram.uploads.find((r) => r.method === "setMyProfilePhoto");
+    expect(image?.bytes.subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]));
+    expect(image?.bytes.subarray(-2)).toEqual(Buffer.from([0xff, 0xd9]));
+  });
 });

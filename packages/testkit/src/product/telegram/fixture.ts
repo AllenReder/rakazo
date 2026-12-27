@@ -68,6 +68,8 @@ export class FakeTelegram {
       }[][];
     };
   }[] = [];
+  receiving = 0;
+  peakReceivers = 0;
   wake?: () => void;
   add(event: Record<string, unknown>) {
     this.updates.push({ ...event, update_id: this.updates.length + 1 });
@@ -100,7 +102,9 @@ export class FakeTelegram {
       throw new Error("offline");
     }
     if (form) {
-      const file = form.get(method.slice(4).toLowerCase());
+      const file = form.get(
+        method === "setMyProfilePhoto" ? "portrait" : method.slice(4).toLowerCase(),
+      );
       if (file instanceof File)
         this.uploads.push({
           method,
@@ -138,15 +142,21 @@ export class FakeTelegram {
     if (method === "getUpdates") {
       const read = () => this.updates.filter((u) => u.update_id >= args.offset);
       if (!read().length && args.timeout) {
-        await new Promise<void>((resolve, reject) => {
-          const abort = () => reject(init?.signal?.reason);
-          this.wake = () => {
-            init?.signal?.removeEventListener("abort", abort);
-            resolve();
-          };
-          if (init?.signal?.aborted) abort();
-          else init?.signal?.addEventListener("abort", abort, { once: true });
-        });
+        this.receiving++;
+        this.peakReceivers = Math.max(this.peakReceivers, this.receiving);
+        try {
+          await new Promise<void>((resolve, reject) => {
+            const abort = () => reject(init?.signal?.reason);
+            this.wake = () => {
+              init?.signal?.removeEventListener("abort", abort);
+              resolve();
+            };
+            if (init?.signal?.aborted) abort();
+            else init?.signal?.addEventListener("abort", abort, { once: true });
+          });
+        } finally {
+          this.receiving--;
+        }
       }
       return send(read());
     }
@@ -198,6 +208,8 @@ export function telegramFixture() {
       agentRuntime: "scripted",
       sandboxProvider: "fake",
       phoneCallsEnabled: true,
+      deploymentLabs: ["calendar"],
+      navLinks: [{ id: "manual", label: "Local docs", path: "/guide/", trusted: false }],
       wakeupDriver: "memory",
       dataDir,
       telegramFetch: (url, opts) =>
@@ -296,6 +308,11 @@ export function telegramFixture() {
     requestPairing,
     signing,
     origin,
+    async startReplica() {
+      const previous = app;
+      await start();
+      return previous;
+    },
     async restart(deploymentBot?: number) {
       await app.stop();
       await start(deploymentBot);

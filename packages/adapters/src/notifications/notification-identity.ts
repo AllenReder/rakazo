@@ -18,16 +18,31 @@ type RenderedAvatar = { avatar: string | undefined; avatarLarge: string | undefi
  */
 const avatars = new Map<string, { key: string; avatar: Promise<RenderedAvatar | undefined> }>();
 
-async function renderAvatar(
-  bot: { id: string; color: string; avatarSet?: string | null },
-  page: Page,
-) {
+type Avatar = Parameters<typeof notificationAvatarSource>[0];
+function avatarInput(bot: Avatar, page: Page) {
   const source = notificationAvatarSource(bot, page);
   const comma = source.indexOf(",");
   const drawn = source.startsWith("data:image/svg+xml,");
   const bytes = drawn
     ? Buffer.from(decodeURIComponent(source.slice(comma + 1)))
     : Buffer.from(source.slice(comma + 1), "base64");
+  return { bytes, drawn };
+}
+
+/** Preserve detail from the original artwork at public profile resolution. */
+export async function profileJpeg(bot: Avatar, page: Page) {
+  const { bytes, drawn } = avatarInput(bot, page);
+  const { default: sharp } = await import("sharp");
+  return sharp(bytes, { limitInputPixels: 16_777_216, ...(drawn ? { density: 480 } : {}) })
+    .rotate()
+    .resize(640, 640, { fit: "cover" })
+    .flatten({ background: page === "dark" ? "#1d2028" : "#ffffff" })
+    .jpeg({ quality: 90 })
+    .toBuffer();
+}
+
+async function renderAvatar(bot: Avatar, page: Page) {
+  const { bytes, drawn } = avatarInput(bot, page);
   const { default: sharp } = await import("sharp");
   const image = sharp(bytes, { limitInputPixels: 16_777_216 }).rotate();
   // Palette PNG keeps drawn edges sharp and transparent within the push payload budget.

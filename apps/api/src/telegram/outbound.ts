@@ -11,7 +11,7 @@ import { bestEffort, getLogger } from "@rakazo/logging";
 import { button, deliverCard, openButton, receipt, remember } from "./cards.js";
 import type { Route } from "./connections.js";
 import { deliveryFor } from "./delivery.js";
-import { pauseGroup, senderFor } from "./groups.js";
+import { guardGroup, pauseGroup, senderFor } from "./groups.js";
 import { LiveProgress, settleProgress } from "./progress.js";
 import { messageAt, renderMessage, requestCard } from "./render.js";
 import { issue } from "./runtime.js";
@@ -66,6 +66,53 @@ async function savedMessage(chat: Chat, event: ProductEvent) {
     if (!previous.some(({ key }) => key.startsWith("message:") || key.startsWith("file:"))) return;
   }
   await renderMessage(writer, message, update);
+}
+
+/** Stopping a run can leave its question intact in the transcript. Retire the
+ * keyboard on both the original prompt and any copy opened through /status. */
+async function retireRequests(chat: Chat, runId: string) {
+  const { api, route, deps } = chat;
+  const state = await chat.rpc.threads.get(chat.target);
+  if (state.threadId !== route.threadId) return;
+  const keys: string[] = [];
+  const questions = new Set<string>();
+  for (const message of state.messages) {
+    if (message.runId !== runId || message.role !== "bot") continue;
+    for (const [index, b] of message.blocks.entries()) {
+      if (
+        (b.kind === "ask" && b.status !== "answered") ||
+        (b.kind === "tool_question" && b.status === "pending") ||
+        b.kind === "computer"
+      ) {
+        questions.add(message.id);
+        keys.push(`message:${message.id}:card:${index}`);
+      }
+    }
+  }
+  if (!keys.length) return;
+  const controls = await deps.prisma.telegramReceipt.findMany({
+    where: {
+      routeId: route.id,
+      OR: [
+        { key: { in: keys } },
+        { key: { startsWith: "review:" }, messageId: { in: [...questions] } },
+      ],
+    },
+    select: { telegramId: true },
+  });
+  for (const { telegramId } of controls) {
+    if (!telegramId) continue;
+    await guardGroup(chat);
+    await bestEffort(
+      "retire Telegram request",
+      api.call("editMessageReplyMarkup", {
+        chat_id: route.chatId,
+        message_id: telegramId,
+        reply_markup: { inline_keyboard: [] },
+      }),
+      chat.signal,
+    );
+  }
 }
 
 async function present(chat: Chat, event: ProductEvent, live: Map<string, LiveProgress>) {
@@ -139,6 +186,12 @@ async function present(chat: Chat, event: ProductEvent, live: Map<string, LivePr
         : type === "run.waiting_input"
           ? t("等待你的回复", "Waiting for your reply")
           : t("已完成", "Completed");
+    if (failed || stopped)
+      await bestEffort(
+        "close outstanding Telegram requests",
+        retireRequests(sender, runId),
+        chat.signal,
+      );
     if (failed) {
       const retry = event.payload.retryable === true;
       await deliverCard(sender, working ? `work:${runId}` : `failure:${runId}`, {

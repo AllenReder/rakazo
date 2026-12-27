@@ -1,7 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createAdapterContext } from "@rakazo/adapter-kit";
-import { advisoryLock, deploymentMessagingRowId, notificationIdentity } from "@rakazo/adapters";
-import type { TelegramApi } from "@rakazo/adapters/telegram-client";
+import { advisoryLock, deploymentMessagingRowId } from "@rakazo/adapters";
 import type { Actor, RpcInput, TelegramClientStatus } from "@rakazo/contracts";
 import { ClientError, deadlineSignal } from "@rakazo/core";
 import type { Prisma, PrismaClient } from "@rakazo/db";
@@ -293,21 +292,6 @@ async function approve(
   });
 }
 
-async function syncProfile(api: TelegramApi, bot: Awaited<ReturnType<typeof ownedBot>>) {
-  const { avatar } = await notificationIdentity(bot, "dark");
-  await api.call("setMyName", { name: Array.from(bot.name).slice(0, 64).join("") });
-  if (avatar) {
-    const data = new FormData();
-    data.set("photo", JSON.stringify({ type: "static", photo: "attach://portrait" }));
-    data.set(
-      "portrait",
-      new Blob([Uint8Array.from(Buffer.from(avatar, "base64"))]),
-      "portrait.jpg",
-    );
-    await api.call("setMyProfilePhoto", data);
-  }
-}
-
 export function telegramClientRoutes({ deps, authed }: RouterContext) {
   const { prisma } = deps;
   return {
@@ -368,7 +352,7 @@ export function telegramClientRoutes({ deps, authed }: RouterContext) {
               if (!removed.count && action.routeId) throw stale();
             } else if (action.kind === "profile") {
               try {
-                await syncProfile(await clientApi(deps, client, signal), bot);
+                await (await clientApi(deps, client, signal)).setProfile(bot);
               } catch {
                 throw new ClientError(
                   "BAD_REQUEST",
