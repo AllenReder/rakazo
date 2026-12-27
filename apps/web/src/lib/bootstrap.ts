@@ -42,12 +42,12 @@ let primedBootstrap: {
 
 // Before the router reads the URL, so the first request already names the chat.
 reopenLastChat();
-const initialTarget = initialBootstrapTarget(
-  window.location.pathname,
-  Boolean(window.rakazoDesktop),
-);
-if (initialTarget) {
-  const { botId, groupId } = initialTarget;
+primeInitialBootstrap(window.location.pathname);
+
+export function primeInitialBootstrap(path: string) {
+  const target = initialBootstrapTarget(path, Boolean(window.rakazoDesktop));
+  if (!target) return;
+  const { botId, groupId } = target;
   const promise = requestBootstrap(botId, undefined, groupId);
   // Authentication can redirect before Shell consumes this speculative request.
   // Register a rejection handler immediately while preserving rejection for a consumer.

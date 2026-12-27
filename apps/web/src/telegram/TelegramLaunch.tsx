@@ -1,60 +1,44 @@
 import { Trans } from "@lingui/react/macro";
 import { Button, SectionHeading } from "@rakazo/ui-web";
+import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { PageLoading } from "../components/PageLoading";
-import { selectSpace } from "../lib/query/rpc";
 import { post } from "./native";
-import { telegramDestination } from "./navigation";
-import { takeTelegramLaunch } from "./startup";
+import { telegramLaunch } from "./startup";
 
-let pending: Promise<string> | undefined;
-
-async function exchange() {
-  const url = takeTelegramLaunch();
-  if (!url) throw new Error("Missing Telegram launch");
-  const initData = new URLSearchParams(url.hash.slice(1)).get("tgWebAppData");
-  const clientId = url.searchParams.get("client");
-  if (!clientId || !initData) throw new Error("Missing Telegram launch");
-  const response = await fetch("/api/auth/telegram/launch", {
-    method: "POST",
-    credentials: "same-origin",
-    cache: "no-store",
-    redirect: "error",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ clientId, initData }),
-  });
-  if (!response.ok) throw new Error("Telegram launch expired");
-  const result = await response.json();
-  if (typeof result.botId !== "string" || typeof result.spaceId !== "string")
-    throw new Error("Invalid Telegram destination");
-  selectSpace(result.spaceId);
-  return telegramDestination(result.botId, url.searchParams.get("open"));
-}
-
-export default function TelegramLaunch() {
-  const [failed, setFailed] = useState(false);
+export default function TelegramLaunch({ children }: { children: ReactNode }) {
+  const navigate = useNavigate();
+  const [state, setState] = useState<"pending" | "ready" | "expired" | "offline">("pending");
   useEffect(() => {
+    if (state !== "pending") return;
     let active = true;
-    pending ??= exchange();
-    void pending.then(
-      (target) => {
-        if (active) window.location.replace(target);
-      },
-      () => {
-        if (active) setFailed(true);
-      },
-    );
+    void telegramLaunch?.then((result) => {
+      if (!active) return;
+      if (result.error) {
+        setState(result.error);
+        return;
+      }
+      void navigate(result.target, { replace: true });
+      setState("ready");
+      post("web_app_setup_back_button", { is_visible: true });
+    });
     return () => {
       active = false;
     };
-  }, []);
-  if (!failed) return <PageLoading />;
+  }, [navigate, state]);
+  if (state === "ready") return children;
+  if (state === "pending") return <PageLoading />;
   return (
     <main className="grid h-full place-items-center bg-background p-6">
       <div className="flex max-w-xs flex-col items-center gap-4 text-center">
         <img className="size-12 rounded-xl" src="/icon-192.png" alt="" />
         <SectionHeading variant="title">
-          <Trans>Reopen Rakazo from your paired Telegram bot</Trans>
+          {state === "offline" ? (
+            <Trans>Could not connect Telegram</Trans>
+          ) : (
+            <Trans>Reopen Rakazo from your paired Telegram bot</Trans>
+          )}
         </SectionHeading>
         {document.documentElement.dataset.telegram ? (
           <Button onClick={() => post("web_app_close")} variant="outline">

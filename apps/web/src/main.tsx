@@ -1,4 +1,4 @@
-import "./telegram/startup";
+import { telegramLaunch } from "./telegram/startup";
 import "./zod-config";
 import "./monitoring-bootstrap";
 import { rememberSignupAttribution } from "@rakazo/core/signup-attribution";
@@ -28,7 +28,7 @@ import "./styles.css";
 markOnce("rk:renderer:module-evaluated");
 installPreloadRecovery(window, undefined, voiceWorkInProgress);
 clientUpdates().install();
-const launching = window.location.pathname === "/telegram";
+const launching = Boolean(telegramLaunch);
 const TelegramLaunch = lazy(() => import("./telegram/TelegramLaunch"));
 if (document.documentElement.dataset.telegram) {
   void import("./telegram/bridge").then(({ telegramBridge }) => telegramBridge());
@@ -91,7 +91,9 @@ createRoot(document.getElementById("root")!, { onCaughtError: reportCaughtReactE
               <BotAvatarActivityProvider source={webLogoAvatarActivity}>
                 {launching ? (
                   <Suspense fallback={null}>
-                    <TelegramLaunch />
+                    <TelegramLaunch>
+                      <App />
+                    </TelegramLaunch>
                   </Suspense>
                 ) : (
                   <App />

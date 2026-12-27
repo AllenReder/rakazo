@@ -23,6 +23,7 @@ import { ArrowUpRight, MoreHorizontal } from "lucide-react";
 import { useId } from "react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Notice } from "../components/Notice";
+import { QrCode } from "../components/QrCode";
 import { useSave, useSpaceQueries } from "../lib/query/query";
 import { SettingsCard, SwitchRow } from "../pages/shell/bots/bot-settings-sections";
 import { openTelegramLink } from "./native";
@@ -231,6 +232,9 @@ export default function TelegramSettings({ botId, close }: { botId: string; clos
                 <div className="flex flex-col gap-3">
                   {invite ? (
                     <>
+                      <div className="hidden justify-center md:flex">
+                        <QrCode value={invite} label={t`Phone pairing QR code`} size={184} />
+                      </div>
                       <Button onClick={() => openInTelegram(invite)}>
                         <Trans>Open Telegram</Trans>
                       </Button>

@@ -1,25 +1,15 @@
-// Keep the signed launch out of router state, monitoring, attribution and subsequent URLs.
-let launch: URL | undefined;
-if (location.pathname === "/telegram") {
-  launch = new URL(location.href);
-  history.replaceState(history.state, "", launch.pathname);
-}
-const root = document.documentElement;
-if ("TelegramWebviewProxy" in window) root.dataset.telegram = "true";
-else if (window.external && "notify" in window.external) {
-  // Some desktop hosts use external.notify. Remember only the host across the login redirect.
-  const incoming = launch?.hash.includes("tgWebAppData=");
-  if (incoming) root.dataset.telegram = "true";
-  try {
-    if (incoming) sessionStorage.setItem("rakazo.telegram.host", "1");
-    else if (sessionStorage.getItem("rakazo.telegram.host")) root.dataset.telegram = "true";
-  } catch {
-    // Storage may be disabled by the embedded browser.
-  }
+// Scrub the signed URL before router state, monitoring and attribution. Start the
+// exchange while React and the language catalog load, once even under StrictMode.
+function launch() {
+  if (location.pathname !== "/telegram") return;
+  const url = new URL(location.href);
+  history.replaceState(history.state, "", url.pathname);
+  if (window.external && "notify" in window.external && url.hash.includes("tgWebAppData="))
+    document.documentElement.dataset.telegram = "true";
+  return import("./exchange")
+    .then(({ exchange }) => exchange(url))
+    .catch(() => ({ error: "offline" as const }));
 }
 
-export function takeTelegramLaunch() {
-  const data = launch;
-  launch = undefined;
-  return data;
-}
+if ("TelegramWebviewProxy" in window) document.documentElement.dataset.telegram = "true";
+export const telegramLaunch = launch();
