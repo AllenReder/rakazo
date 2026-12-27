@@ -1,26 +1,59 @@
-/* Fullscreen on iOS can add Telegram chrome inside the physical safe area. */
-html[data-telegram] #root {
-  height: min(100dvh, var(--tg-height, 100dvh));
-  padding-top: calc(
+/* Telegram chrome can extend into the physical safe area in fullscreen. */
+html[data-telegram] {
+  --tg-top: calc(
     max(env(safe-area-inset-top), var(--tg-safe-top, 0px)) +
     var(--tg-content-top, 0px)
   );
-  padding-bottom: calc(
+  --tg-bottom: calc(
     max(env(safe-area-inset-bottom), var(--tg-safe-bottom, 0px)) +
     var(--tg-content-bottom, 0px)
   );
-  padding-left: calc(
+  --tg-left: calc(
     max(env(safe-area-inset-left), var(--tg-safe-left, 0px)) +
     var(--tg-content-left, 0px)
   );
-  padding-right: calc(
+  --tg-right: calc(
     max(env(safe-area-inset-right), var(--tg-safe-right, 0px)) +
     var(--tg-content-right, 0px)
   );
+  --tg-viewport: min(100dvh, var(--tg-height, 100dvh), var(--tg-visual-height, 100dvh));
+  --tg-usable: calc(var(--tg-viewport) - var(--tg-top) - var(--tg-bottom));
+  --tg-start: calc(var(--tg-visual-top, 0px) + var(--tg-top));
 }
+
+html[data-telegram] #root {
+  height: var(--tg-viewport);
+  padding: var(--tg-top) var(--tg-right) var(--tg-bottom) var(--tg-left);
+}
+
 html[data-telegram] body {
   overscroll-behavior: none;
 }
+
+/* Portals sit outside #root. A keyboard can shrink the Mini App while the
+ * layout viewport (and fixed-position centering) still spans the full screen. */
+html[data-telegram] :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]) {
+  top: calc(var(--tg-start) + var(--tg-usable) / 2);
+  left: calc((100% + var(--tg-left) - var(--tg-right)) / 2);
+  max-height: calc(var(--tg-usable) - 2rem);
+}
+
+html[data-telegram] [data-slot="dialog-content"]:not(.overflow-hidden) {
+  overflow-y: auto;
+}
+
+html[data-telegram] [data-slot="sheet-content"] {
+  max-height: var(--tg-usable);
+}
+
+html[data-telegram] [data-slot="sheet-content"]:not([data-side="bottom"]) {
+  top: var(--tg-start);
+}
+
+html[data-telegram] [data-slot="sheet-content"][data-side="bottom"] {
+  bottom: max(0px, calc(100dvh - var(--tg-start) - var(--tg-usable)));
+}
+
 @media (pointer: coarse) {
   html[data-telegram] :is(input, textarea, [contenteditable="true"]) {
     font-size: max(1rem, 16px);

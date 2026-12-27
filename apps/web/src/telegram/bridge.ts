@@ -29,6 +29,17 @@ function applyTheme(theme: unknown) {
 export function telegramBridge() {
   if (!document.documentElement.dataset.telegram) return;
   const root = document.documentElement;
+  const viewport = window.visualViewport;
+  if (viewport) {
+    const fitKeyboard = () => {
+      if (viewport.scale !== 1 || viewport.height < 120) return;
+      root.style.setProperty("--tg-visual-height", `${viewport.height}px`);
+      root.style.setProperty("--tg-visual-top", `${Math.max(0, viewport.offsetTop)}px`);
+    };
+    fitKeyboard();
+    viewport.addEventListener("resize", fitKeyboard);
+    viewport.addEventListener("scroll", fitKeyboard);
+  }
   // A closing warning belongs to unfinished edits, including form fields in a sheet.
   const edits = new Set<HTMLElement>();
   let confirming = false;
