@@ -175,7 +175,7 @@ export function telegramFixture() {
       throw new Error(`${method} returned ${response.status}: ${await response.text()}`);
     return ((await response.json()) as { json: RpcOutput<T> }).json;
   }
-  async function start() {
+  async function start(deploymentBot?: number) {
     app = await (await import("@rakazo/api/app")).createApp({
       databaseUrl: process.env.DATABASE_URL!,
       webOrigin: origin,
@@ -188,6 +188,9 @@ export function telegramFixture() {
       telegramFetch: (url, opts) =>
         (String(url).includes(`bot${identity + 1}:`) ? second : telegram).fetch(url, opts),
       telegramLaunchKey: signing.publicKey,
+      ...(deploymentBot
+        ? { telegramBotToken: tokenFor(deploymentBot), telegramWebhookSecret: "local-test" }
+        : {}),
       deploymentCodecs: registeredDeploymentMessagingCodecs().filter(
         (c) => c.provider === "telegram",
       ),
@@ -278,9 +281,9 @@ export function telegramFixture() {
     requestPairing,
     signing,
     origin,
-    async restart() {
+    async restart(deploymentBot?: number) {
       await app.stop();
-      await start();
+      await start(deploymentBot);
     },
   };
 }

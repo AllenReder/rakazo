@@ -5,7 +5,7 @@ import type { Chat } from "./session.js";
 
 type Delivery = { show: "all" | "committed" | "none"; silent: boolean };
 
-async function runDelivery(chat: Chat, runId: string): Promise<Delivery> {
+export async function runDelivery(chat: Chat, runId: string): Promise<Delivery> {
   const { actor, deps, route } = chat;
   const run = await runAsTenant(actor, () =>
     deps.prisma.run.findUnique({

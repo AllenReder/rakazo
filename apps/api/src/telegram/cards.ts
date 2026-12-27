@@ -15,6 +15,7 @@ const actionSchema = z.object({
     "app",
     "bots",
     "status",
+    "review",
     "tasks",
     "files",
     "history",

@@ -13,11 +13,17 @@ import type { Connection } from "./connections.js";
 import { CLIENT_CHANGES, clientApi, settingsChanged } from "./connections.js";
 import type { Receiver, Server } from "./session.js";
 
-type Running = { revision: string; stop: AbortController; done: Promise<void> };
+type Running = { revision: string; stop: AbortController };
 
 export async function startTelegramClients(server: Server, shutdown: AbortSignal) {
   const { deps } = server;
-  const active = new Map<string, Running>();
+  const active = new Map<string, Running & { client: Connection }>();
+  // A replaced receiver may still be releasing its database lease when shutdown begins.
+  const running = new Set<Promise<void>>();
+  const track = (task: Promise<void>, signal: AbortSignal) => {
+    const done = bestEffort("Telegram client", task, signal).finally(() => running.delete(done));
+    running.add(done);
+  };
   const rosters = new Map<string, Running>();
   let reloading: Promise<void> | undefined;
   let dirty = false;
@@ -59,8 +65,8 @@ export async function startTelegramClients(server: Server, shutdown: AbortSignal
         watcher?.stop.abort();
         const stop = new AbortController();
         const signal = AbortSignal.any([stop.signal, shutdown]);
-        const done = watchRoster(deps.realtime, userId, spaceIds, changed, signal);
-        rosters.set(userId, { revision, stop, done });
+        track(watchRoster(deps.realtime, userId, spaceIds, changed, signal), signal);
+        rosters.set(userId, { revision, stop });
       }
     const memberships = known.length
       ? await deps.prisma.spaceMember.findMany({
@@ -108,18 +114,20 @@ export async function startTelegramClients(server: Server, shutdown: AbortSignal
         client.username,
         client.ownerId,
         client.language,
-        client.detailed,
-        client.muted,
-        client.voice,
         routes.map((r) => [r.id, r.paused]),
       ]);
       const previous = active.get(client.id);
-      if (previous?.revision === revision) continue;
+      if (previous?.revision === revision) {
+        // Preferences are read at presentation time. Keep the lease, offset and live drafts.
+        const { detailed, muted, voice } = client;
+        Object.assign(previous.client, { detailed, muted, voice });
+        continue;
+      }
       previous?.stop.abort();
       const stop = new AbortController();
       const signal = AbortSignal.any([stop.signal, shutdown]);
-      const done = runClient(server, client, signal);
-      active.set(client.id, { revision, stop, done });
+      track(runClient(server, client, signal), signal);
+      active.set(client.id, { revision, stop, client });
     }
   };
   const reload = () => {
@@ -144,7 +152,7 @@ export async function startTelegramClients(server: Server, shutdown: AbortSignal
     unwatch?.();
     await unsubscribe?.();
     await reloading;
-    await Promise.all([...rosters.values(), ...active.values()].map((entry) => entry.done));
+    await Promise.all(running);
   };
 }
 

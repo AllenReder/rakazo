@@ -13,7 +13,7 @@ import type { Route } from "./connections.js";
 import { deliveryFor } from "./delivery.js";
 import { pauseGroup, senderFor } from "./groups.js";
 import { LiveProgress, settleProgress } from "./progress.js";
-import { messageAt, renderMessage } from "./render.js";
+import { messageAt, renderMessage, requestCard } from "./render.js";
 import { issue } from "./runtime.js";
 import type { Chat, Receiver } from "./session.js";
 import { compact, openChat } from "./session.js";
@@ -42,14 +42,13 @@ async function savedMessage(chat: Chat, event: ProductEvent) {
   const id = event.payload.messageId;
   if (typeof id !== "string") return;
   const update = event.type === "thread.message.updated";
-  if (
-    update &&
-    !(await chat.deps.prisma.telegramReceipt.findFirst({
-      where: { routeId: chat.route.id, messageId: id },
-      select: { key: true },
-    }))
-  )
-    return;
+  const previous = update
+    ? await chat.deps.prisma.telegramReceipt.findMany({
+        where: { routeId: chat.route.id, messageId: id },
+        select: { key: true },
+      })
+    : [];
+  if (update && !previous.length) return;
   if (event.payload.role === "user" && (await incomingEcho(chat, id))) return;
   const message = await messageAt(chat, id);
   if (!message) return;
@@ -57,6 +56,15 @@ async function savedMessage(chat: Chat, event: ProductEvent) {
     return;
   const writer =
     message.role === "bot" ? await senderFor(chat, message.botId ?? event.botId) : chat;
+  if (update) {
+    for (const { key } of previous) {
+      if (!key.startsWith("review:")) continue;
+      const card = requestCard(writer, message);
+      if (card) await deliverCard(writer, key, { ...card, silent: true }, id);
+    }
+    // An on-demand review or history lookup does not opt in to replaying the original.
+    if (!previous.some(({ key }) => key.startsWith("message:") || key.startsWith("file:"))) return;
+  }
   await renderMessage(writer, message, update);
 }
 

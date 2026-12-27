@@ -23,7 +23,7 @@ export type TelegramClientStatus = z.infer<typeof client>;
 const target = z.object({ botId: Id });
 const action = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("approve"), code: z.string().length(6) }),
-  z.object({ kind: z.literal("preferences"), ...preferences.shape }),
+  preferences.partial().extend({ kind: z.literal("preferences") }),
   z.object({ kind: z.literal("refresh") }),
   z.object({ kind: z.literal("profile") }),
   z.object({ kind: z.literal("unlinkGroup"), groupId: Id }),

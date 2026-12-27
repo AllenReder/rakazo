@@ -152,6 +152,7 @@ export function visibleText(message: Pick<ThreadMessage, "blocks">) {
 }
 
 export function messageSummary(message: ThreadMessage) {
+  if (message.blocks.some((b) => b.kind === "delivery")) return "";
   return (
     visibleText(message) ||
     message.blocks
@@ -174,6 +175,14 @@ export function messageSummary(message: ThreadMessage) {
       })
       .join(" · ")
   );
+}
+
+export function requestCard(chat: Chat, message: ThreadMessage): Card | null {
+  if (message.blocks.some((b) => b.kind === "delivery")) return null;
+  const block =
+    message.blocks.find((b) => b.kind === "ask" || b.kind === "tool_question") ??
+    message.blocks.find((b) => b.kind === "computer");
+  return block ? blockCard(chat, message, block) : null;
 }
 
 function blockCard(chat: Chat, message: ThreadMessage, block: MessageBlock): Card | null {

@@ -43,15 +43,8 @@ export function useTelegramSetup(
     reset();
     setInvitation({ id: client.id, link });
   }
-  function preferences(patch: Partial<Omit<Preferences, "kind">>): Preferences {
-    return {
-      kind: "preferences",
-      detailed: client?.detailed ?? true,
-      voice: client?.voice ?? "off",
-      muted: client?.muted ?? false,
-      language: client?.language ?? "zh",
-      ...patch,
-    };
+  function preferences(patch: Omit<Preferences, "kind">): Preferences {
+    return { kind: "preferences", ...patch };
   }
   const connect = (rePair: boolean): RpcInput<"telegramClient/connect"> => ({
     botId,

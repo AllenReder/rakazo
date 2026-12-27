@@ -19,6 +19,22 @@ import {
 describe.skipIf(!process.env.VERIFY_DATABASE)("personal Telegram client", () => {
   const fixture = telegramFixture();
   const { rpc, post, requestPairing, signing, origin } = fixture;
+  const launch = (id = owner, age = 0, bot = identity) => {
+    const auth_date = String(Math.floor(Date.now() / 1000) - age);
+    const person = JSON.stringify({ ...user(id), first_name: "读者 + A" });
+    const query_id = "sample";
+    const bytes = Buffer.from(
+      `${bot}:WebAppData\nauth_date=${auth_date}\nquery_id=${query_id}\nuser=${person}`,
+    );
+    const signature = sign(null, bytes, signing.privateKey).toString("base64url");
+    return new URLSearchParams({
+      user: person,
+      signature,
+      auth_date,
+      query_id,
+      hash: "unused",
+    }).toString();
+  };
   let telegram: FakeTelegram;
   let second: FakeTelegram;
   let app: typeof fixture.app;
@@ -161,22 +177,6 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("personal Telegram client", () => 
         ownerId: String(owner),
       },
     });
-    const launch = (id = owner, age = 0, bot = identity) => {
-      const auth_date = String(Math.floor(Date.now() / 1000) - age);
-      const person = JSON.stringify({ ...user(id), first_name: "读者 + A" });
-      const query_id = "sample";
-      const bytes = Buffer.from(
-        `${bot}:WebAppData\nauth_date=${auth_date}\nquery_id=${query_id}\nuser=${person}`,
-      );
-      const signature = sign(null, bytes, signing.privateKey).toString("base64url");
-      return new URLSearchParams({
-        user: person,
-        signature,
-        auth_date,
-        query_id,
-        hash: "unused",
-      }).toString();
-    };
     const exchange = (initData: string, source = origin) =>
       app.app.request("/api/auth/telegram/launch", {
         method: "POST",
@@ -675,5 +675,100 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("personal Telegram client", () => 
     const after = await rpc("threads/get", { botId });
     expect(after.threadId).toBe(before.threadId);
     expect(after.messages.map((m) => m.id)).toEqual(before.messages.map((m) => m.id));
+  });
+
+  it("retrieves pending work from before pairing and settles the review without replaying the original conversation", async () => {
+    const sent = await rpc("threads/send", {
+      botId,
+      text: "pick from these cities",
+      clientNonce: "before-telegram-pairing",
+    });
+    const ask = await vi.waitFor(async () => {
+      const view = await rpc("threads/get", { botId });
+      const prompt = view.messages.find(
+        (m) => m.runId === sent.runId && m.blocks.some((b) => b.kind === "ask"),
+      );
+      expect(view.run?.status).toBe("waiting_input");
+      expect(prompt).toBeDefined();
+      return prompt!;
+    }, wait);
+    const pair = await requestPairing(botId, telegram);
+    await rpc("telegramClient/update", pair);
+    const nextCard = (after: number) =>
+      vi.waitFor(() => {
+        const card = telegram.requests
+          .slice(after)
+          .find((req) => req.method === "sendMessage" && req.reply_markup?.inline_keyboard?.length);
+        expect(card).toBeDefined();
+        return card!;
+      }, wait);
+    await nextCard(0);
+    expect(telegram.requests.some((req) => req.text?.includes("Berlin"))).toBe(false);
+    const cursor = telegram.requests.length;
+    telegram.add({ message: dm("/status", 62) });
+    const status = await nextCard(cursor);
+    const review = status.reply_markup!.inline_keyboard[0]![0]!.callback_data;
+    const start = telegram.requests.length;
+    telegram.add({
+      callback_query: {
+        id: "review-pending",
+        from: user(owner),
+        data: review,
+        message: dm("status", status.message_id),
+      },
+    });
+    const card = await nextCard(start);
+    expect(
+      card.reply_markup!.inline_keyboard.flat().some((key) => key.text.includes("Berlin")),
+    ).toBe(true);
+    await rpc("threads/answer", {
+      botId,
+      messageId: ask.id,
+      runId: sent.runId,
+      answer: "choice-1",
+      clientNonce: "review-from-browser",
+    });
+    await vi.waitFor(() => {
+      expect(
+        telegram.requests.some(
+          (r) =>
+            r.method === "editMessageText" &&
+            r.message_id === card.message_id &&
+            !r.reply_markup?.inline_keyboard.length,
+        ),
+      ).toBe(true);
+    }, wait);
+    expect(
+      telegram.requests.filter(
+        (r) =>
+          r.method === "sendMessage" &&
+          r.reply_markup?.inline_keyboard?.flat().some((key) => key.text.includes("Berlin")),
+      ),
+    ).toHaveLength(1);
+    expect(telegram.requests.some((r) => r.text?.includes("pick from these cities"))).toBe(false);
+  });
+
+  it("refuses a fresh Mini App launch if a restart assigns the bot to deployment messaging", async () => {
+    const pair = await requestPairing(botId, telegram);
+    const client = await rpc("telegramClient/update", pair);
+    await fixture.restart(identity);
+    try {
+      expect((await rpc("telegramClient/get", { botId }))?.issue).toBe("inUse");
+      const rejected = await fixture.app.app.request("/api/auth/telegram/launch", {
+        method: "POST",
+        headers: { origin, "content-type": "application/json" },
+        body: JSON.stringify({ clientId: client!.id, initData: launch() }),
+      });
+      expect(rejected.status).toBe(401);
+      const start = telegram.requests.length;
+      await rpc("telegramClient/update", {
+        botId,
+        clientId: client!.id,
+        action: { kind: "disconnect" },
+      });
+      expect(telegram.requests.slice(start).map((r) => r.method)).not.toContain("deleteMyCommands");
+    } finally {
+      await fixture.restart();
+    }
   });
 });

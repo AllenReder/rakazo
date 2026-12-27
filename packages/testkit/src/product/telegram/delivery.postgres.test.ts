@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { asSystem } from "../../system-db.js";
-import { dm, owner, telegramFixture, wait } from "./fixture.js";
+import { dm, owner, telegramFixture, user, wait } from "./fixture.js";
 
 describe.skipIf(!process.env.VERIFY_DATABASE)("Telegram delivery", () => {
   const fixture = telegramFixture();
@@ -562,4 +562,80 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("Telegram delivery", () => {
     );
     expect((await rpc("telegramClient/get", { botId }))?.id).toBe(link.id);
   }, 30000);
+
+  it("applies notification preferences to the existing receiver without taking out a new lease or re-registering its menu", async () => {
+    const { telegram, botId } = fixture;
+    const menuChanges = () =>
+      telegram.requests.filter((r) => r.method === "setChatMenuButton").length;
+    const config = await rpc("telegramClient/get", { botId });
+    const changes = menuChanges();
+    const start = telegram.requests.length;
+    await Promise.all(
+      [{ muted: true }, { detailed: false }].map((patch) =>
+        rpc("telegramClient/update", {
+          botId,
+          clientId: config!.id,
+          action: { kind: "preferences", ...patch },
+        }),
+      ),
+    );
+    expect(await rpc("telegramClient/get", { botId })).toMatchObject({
+      muted: true,
+      detailed: false,
+      language: "en",
+    });
+    telegram.add({ message: dm("/settings", 900) });
+    await received();
+    const settings = telegram.requests
+      .slice(start)
+      .find((r) => r.method === "sendMessage" && r.reply_markup?.inline_keyboard?.length);
+    expect(settings?.disable_notification).toBe(true);
+    expect(menuChanges()).toBe(changes);
+  });
+
+  it("offers the retryable failure even when the active list is empty and never retries a newer failure with an old button", async () => {
+    const { app, botId, telegram } = fixture;
+    const sent = await rpc("threads/send", {
+      botId,
+      text: "fail this run signed out",
+      clientNonce: "telegram-retryable",
+    });
+    const failed = async () =>
+      vi.waitFor(async () => {
+        const state = await rpc("threads/get", { botId });
+        expect(state.run?.retryable).toBe(true);
+        expect(state.activeRuns).toEqual([]);
+        return state.run!.id;
+      }, wait);
+    expect(await failed()).toBe(sent.runId);
+    const start = telegram.requests.length;
+    telegram.add({ message: dm("/status", 820) });
+    await received();
+    const card = telegram.requests
+      .slice(start)
+      .find(
+        (r) =>
+          r.method === "sendMessage" &&
+          r.reply_markup?.inline_keyboard?.flat().some((b) => b.text === "Refresh"),
+      );
+    const data = card?.reply_markup?.inline_keyboard[0]?.[0]?.callback_data;
+    expect(data).toBeTruthy();
+    const retry = (id: string) =>
+      telegram.add({
+        callback_query: { id, from: user(owner), data, message: dm("status", card!.message_id) },
+      });
+    retry("first-retry");
+    await received();
+    const next = await failed();
+    expect(next).not.toBe(sent.runId);
+    retry("old-retry");
+    await received();
+    expect(await failed()).toBe(next);
+    expect(
+      await asSystem(app.prisma).run.findUnique({
+        where: { id: next },
+        select: { retryOfRunId: true },
+      }),
+    ).toEqual({ retryOfRunId: sent.runId });
+  });
 });

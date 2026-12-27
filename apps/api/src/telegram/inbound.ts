@@ -28,7 +28,7 @@ import { applyCorrection, offerCorrection } from "./edits.js";
 import { groupChat } from "./group-roster.js";
 import { groupAllowed, groupMentions, offerGroups, pauseGroup, privateChat } from "./groups.js";
 import { fileUnavailable, importMedia, mediaIn } from "./media.js";
-import { home } from "./menus.js";
+import { home, visibleWork } from "./menus.js";
 import { issue } from "./runtime.js";
 import type { Chat, Receiver } from "./session.js";
 import { compact, isPrivateOwner, label, openChat } from "./session.js";
@@ -44,8 +44,11 @@ export async function configureBot(receiver: Receiver) {
       if (!signal.aborted) await bestEffort("Telegram menu status", issue(receiver, "menu"));
     }
     if (!(await receipt(chat, "welcome"))) {
-      const bot = await chat.rpc.bots.get({ botId: client.botId });
-      await deliverCard(chat, "welcome", home(chat, bot.name, true));
+      const [bot, work] = await Promise.all([
+        chat.rpc.bots.get({ botId: client.botId }),
+        visibleWork(chat),
+      ]);
+      await deliverCard(chat, "welcome", home(chat, bot.name, true, work.pending.length));
     }
   } catch (error) {
     if (!signal.aborted)

@@ -22,20 +22,25 @@ import {
   settingsCard,
   shortcuts,
   statusCard,
+  visibleWork,
 } from "./menus.js";
 import { draftId, formatSteps } from "./progress.js";
-import { approvalVersion, askCard, messageAt, messageSummary, visibleText } from "./render.js";
+import {
+  approvalVersion,
+  askCard,
+  messageAt,
+  messageSummary,
+  requestCard,
+  visibleText,
+} from "./render.js";
 import { routines, routineVersion } from "./routines.js";
 import type { Chat } from "./session.js";
 import { compact } from "./session.js";
 
 export async function stopRun(chat: Chat, id?: string, draft?: number) {
-  const { rpc, actor, target, deps, route, t } = chat;
-  const state = await rpc.threads.get(target);
-  if (state.threadId !== route.threadId) throw new IsolationError();
-  const running = (state.activeRuns ?? (state.run ? [state.run] : [])).filter(
-    (r) => r.userId === actor.userId && !["failed", "cancelled", "completed"].includes(r.status),
-  );
+  const { actor, target, deps, route, t } = chat;
+  const work = await visibleWork(chat);
+  const running = work.runs.filter((r) => !["failed", "cancelled", "completed"].includes(r.status));
   const selected = id
     ? running.find((r) => r.id === id)
     : draft
@@ -43,7 +48,7 @@ export async function stopRun(chat: Chat, id?: string, draft?: number) {
       : running.length === 1
         ? running[0]
         : null;
-  if (!id && !draft && running.length > 1) return showCard(chat, await statusCard(chat));
+  if (!id && !draft && running.length > 1) return showCard(chat, await statusCard(chat, work));
   if (!selected)
     return showCard(chat, {
       text: t("这项任务已经结束。", "This task already ended."),
@@ -235,17 +240,27 @@ export async function perform(chat: Chat, action: Action, nonce: string, edit?: 
     return answer(chat, action, nonce, edit);
   if (command === "stop") return stopRun(chat, action.run);
   if (command === "retry") {
-    const snap = await rpc.threads.get(target);
-    if (
-      !snap.run?.retryable ||
-      snap.run.userId !== chat.actor.userId ||
-      (action.run && snap.run.id !== action.run)
-    )
+    const { runs } = await visibleWork(chat);
+    const failed = runs.find(
+      (r) => r.status === "failed" && r.retryable && (!action.run || r.id === action.run),
+    );
+    if (!failed)
       return showCard(chat, { text: t("没有可重试的任务。", "No failed task to retry.") });
-    await rpc.threads.retry({ ...target, runId: snap.run.id });
+    await rpc.threads.retry({ ...target, runId: failed.id });
     return;
   }
   if (command === "status") return show(await statusCard(chat));
+  if (command === "review") {
+    if (route.groupId || !id || !action.run) throw new IsolationError();
+    const { pending } = await visibleWork(chat);
+    const message = pending.find((m) => m.id === id && m.runId === action.run);
+    const card = message && requestCard(chat, message);
+    if (!card)
+      return show({ text: t("请求已处理或过期。", "Already handled or expired."), silent: true });
+    const sent = await showCard(chat, { ...card, silent: true });
+    await remember(chat, `review:${sent}`, sent, id);
+    return;
+  }
   if (command === "progress" && id) {
     const message = await messageAt(chat, id);
     if (!message) throw new IsolationError();

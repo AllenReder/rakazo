@@ -24,6 +24,11 @@ export type Route = Prisma.TelegramRouteGetPayload<object>;
 export const CLIENT_CHANGES = "telegram-client:connections";
 const pairLifetime = 5 * 60_000;
 const noRequest = { pairDigest: null, pairExpiresAt: null, candidateId: null, candidateName: null };
+const inUse = () =>
+  new ClientError(
+    "CONFLICT",
+    "This bot already receives messages elsewhere. Use a different Telegram bot.",
+  );
 const stale = () =>
   new ClientError("CONFLICT", "This connection changed. Open Telegram settings again.");
 
@@ -70,10 +75,7 @@ async function inspectToken(deps: RouterDeps, token: string, signal?: AbortSigna
       deps.env.telegramMessagingIds?.includes(id) ||
       (await api.call("getWebhookInfo")).url
     )
-      throw new ClientError(
-        "CONFLICT",
-        "This bot already receives messages elsewhere. Use a different Telegram bot.",
-      );
+      throw inUse();
     return {
       identity: { telegramBotId: id, username: bot.username },
       deployment: existing && existing.state !== "absent" ? existing.ciphertext : undefined,
@@ -90,7 +92,10 @@ async function inspectToken(deps: RouterDeps, token: string, signal?: AbortSigna
   }
 }
 
-async function status(prisma: PrismaClient, client: Connection): Promise<TelegramClientStatus> {
+async function status(
+  { prisma, env }: RouterDeps,
+  client: Connection,
+): Promise<TelegramClientStatus> {
   const routes = await prisma.telegramRoute.findMany({
     where: { clientIds: { has: client.id }, groupId: { not: null } },
     select: {
@@ -131,7 +136,9 @@ async function status(prisma: PrismaClient, client: Connection): Promise<Telegra
       pairExpiresAt.getTime() > Date.now()
         ? { name: candidateName, code: confirmationCode(pairDigest, candidateId) }
         : null,
-    issue: lastError as TelegramClientStatus["issue"],
+    issue: env.telegramMessagingIds?.includes(client.telegramBotId)
+      ? "inUse"
+      : (lastError as TelegramClientStatus["issue"]),
     groups: routes.flatMap((r) =>
       r.groupId && r.thread.group
         ? [{ id: r.groupId, name: r.thread.group.name, paused: r.paused }]
@@ -155,7 +162,7 @@ async function removeClient(tx: Prisma.TransactionClient, client: Connection) {
 }
 
 async function clearMenu(deps: RouterDeps, client: Connection) {
-  if (!client.ownerId) return;
+  if (!client.ownerId || deps.env.telegramMessagingIds?.includes(client.telegramBotId)) return;
   // A revoked token or an unavailable bot must not prevent local revocation.
   const chatId = client.ownerId;
   await bestEffort(
@@ -190,13 +197,14 @@ async function connect(
   };
   if (!token) {
     if (!previous || previous.ownerId) throw stale();
+    if (deps.env.telegramMessagingIds?.includes(previous.telegramBotId)) throw inUse();
     const client = await prisma.telegramClient.update({
       where: { id: previous.id, ownerId: null },
       data: pair,
     });
     await settingsChanged(deps, actor.userId);
     return {
-      client: await status(prisma, client),
+      client: await status(deps, client),
       link: `https://t.me/${client.username}?start=${code}`,
     };
   }
@@ -243,7 +251,7 @@ async function connect(
     await settingsChanged(deps, actor.userId, true);
     if (previous) await clearMenu(deps, previous);
     return {
-      client: await status(prisma, client),
+      client: await status(deps, client),
       link: `https://t.me/${client.username}?start=${code}`,
     };
   } catch (error) {
@@ -310,7 +318,7 @@ export function telegramClientRoutes({ deps, authed }: RouterContext) {
           const client = await prisma.telegramClient.findUnique({
             where: { botId, userId: actor.userId },
           });
-          return client ? status(prisma, client) : null;
+          return client ? status(deps, client) : null;
         });
       }),
       connect: authed.telegramClient.connect.handler(
@@ -339,6 +347,7 @@ export function telegramClientRoutes({ deps, authed }: RouterContext) {
               await clearMenu(deps, client);
               return null;
             }
+            if (deps.env.telegramMessagingIds?.includes(client.telegramBotId)) throw inUse();
             let updated = client;
             if (action.kind === "approve" && head) {
               updated = await approve(deps, client, head, action.code);
@@ -382,7 +391,7 @@ export function telegramClientRoutes({ deps, authed }: RouterContext) {
               });
             }
             await settingsChanged(deps, actor.userId, true);
-            return status(prisma, updated);
+            return status(deps, updated);
           });
         },
       ),

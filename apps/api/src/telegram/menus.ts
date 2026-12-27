@@ -1,16 +1,30 @@
-import { botModelState, modelOptionKey, parseModelOptionKey } from "@rakazo/core";
+import {
+  answerableAskMessageIds,
+  botModelState,
+  formatCompactDuration,
+  modelOptionKey,
+  parseModelOptionKey,
+} from "@rakazo/core";
+import { IsolationError } from "@rakazo/db";
 import { miniAppUrl } from "./bot-menu.js";
 import type { Action, Button, Card, Command } from "./cards.js";
 import { button, openButton, showCard } from "./cards.js";
+import { runDelivery } from "./delivery.js";
 import { messageSummary } from "./render.js";
 import type { Chat } from "./session.js";
 import { compact } from "./session.js";
 
-export function home(chat: Chat, name: string, welcome = false): Card {
+export function home(chat: Chat, name: string, welcome = false, waiting = 0): Card {
   const { t } = chat;
   const app = miniAppUrl(chat.deps.env.webOrigin, chat.client.id);
   const rows: Button[][] = [
-    [button(t("当前任务", "Status"), "status"), button(t("定时任务", "Routines"), "tasks")],
+    [
+      button(
+        waiting ? t(`待处理 · ${waiting}`, `Review · ${waiting}`) : t("当前任务", "Status"),
+        "status",
+      ),
+      button(t("定时任务", "Routines"), "tasks"),
+    ],
     [button(t("最近消息", "History"), "history"), button(t("文件", "Files"), "files")],
     [button(t("模型", "Model"), "model"), button(t("设置", "Settings"), "settings")],
   ];
@@ -101,39 +115,82 @@ export function pageOf(chat: Chat, action: Action, buttons: Button[][], size = 7
   return [...buttons.slice(offset * size, (offset + 1) * size), navigation];
 }
 
-export async function statusCard(chat: Chat): Promise<Card> {
-  const { rpc, target, t, actor } = chat;
-  const snapshot = await rpc.threads.get(target);
-  const active = (snapshot.activeRuns ?? (snapshot.run ? [snapshot.run] : [])).filter(
-    (r) => r.userId === actor.userId,
+export async function visibleWork(chat: Chat) {
+  const state = await chat.rpc.threads.get(chat.target);
+  if (state.threadId !== chat.route.threadId) throw new IsolationError();
+  const own = (state.activeRuns ?? (state.run ? [state.run] : [])).filter(
+    (r) => r.userId === chat.actor.userId,
   );
+  const failed = state.run;
+  // The newest retryable failure is separate from activeRuns, including when it is empty.
+  if (
+    failed?.status === "failed" &&
+    failed.userId === chat.actor.userId &&
+    !own.some((r) => r.id === failed.id)
+  )
+    own.push(failed);
+  const hidden = new Set<string>();
+  await Promise.all(
+    own
+      .filter((r) => r.routineId)
+      .map(async (r) => {
+        if ((await runDelivery(chat, r.id)).show === "none") hidden.add(r.id);
+      }),
+  );
+  const runs = own.filter((r) => !hidden.has(r.id));
+  const actionable = answerableAskMessageIds(state, chat.actor.userId);
+  const pending = state.messages.filter(
+    (m) => m.runId && !hidden.has(m.runId) && actionable.has(m.id),
+  );
+  return { state, runs, pending };
+}
+
+export async function statusCard(
+  chat: Chat,
+  work?: Awaited<ReturnType<typeof visibleWork>>,
+): Promise<Card> {
+  const { t } = chat;
+  const { state, runs, pending } = work ?? (await visibleWork(chat));
   const rows: Button[][] = [];
-  const lines = active.map((run) => {
-    const name = run.routineName || snapshot.members?.find((m) => m.botId === run.botId)?.name;
+  const lines = runs.map((run, index) => {
+    const name =
+      run.routineName ||
+      state.members?.find((m) => m.botId === run.botId)?.name ||
+      (runs.length > 1 ? t(`任务 ${index + 1}`, `Task ${index + 1}`) : "");
+    const request = pending.find((m) => m.runId === run.id);
     const status =
-      run.status === "waiting_input"
-        ? t("等待回答", "Needs input")
-        : run.status === "waiting_takeover"
-          ? t("等待接管", "Takeover needed")
+      run.status === "waiting_takeover"
+        ? t("等待接管", "Takeover needed")
+        : run.status === "waiting_input" || request
+          ? t("等待回答", "Needs input")
           : run.status === "failed"
             ? t("失败", "Failed")
             : t("进行中", "Running");
+    const controls: Button[] = [];
+    const label = (verb: string) => [verb, name].filter(Boolean).join(" · ");
+    if (request) {
+      const title = label(t("处理请求", "Review"));
+      if (chat.route.groupId) controls.push(...openButton(chat, title, `message:${request.id}`));
+      else controls.push(button(title, "review", { id: request.id, run: run.id }, "primary"));
+    }
     if (run.status === "failed" && run.retryable)
-      rows.push([button(t("重试", "Retry"), "retry", { run: run.id })]);
+      controls.push(button(label(t("重试", "Retry")), "retry", { run: run.id }));
     else if (!["completed", "failed", "cancelled"].includes(run.status))
-      rows.push([
-        button(
-          [t("停止", "Stop"), name].filter(Boolean).join(" · "),
-          "stop",
-          { run: run.id },
-          "danger",
-        ),
-      ]);
-    return [name, status].filter(Boolean).join(" · ");
+      controls.push(button(label(t("停止", "Stop")), "stop", { run: run.id }, "danger"));
+    if (controls.length) rows.push(controls);
+    const duration =
+      run.status === "running" && run.startedAt
+        ? formatCompactDuration(Date.now() - Date.parse(run.startedAt))
+        : null;
+    return [name, status, duration].filter(Boolean).join(" · ");
   });
   return {
     text: lines.join("\n") || t("当前没有运行中的任务。", "Nothing is running."),
-    rows: [...rows, openButton(chat, t("查看会话", "Open chat")), back(chat)],
+    rows: [
+      ...rows,
+      [button(t("刷新", "Refresh"), "status"), ...openButton(chat, t("查看会话", "Open chat"))],
+      back(chat),
+    ],
   };
 }
 

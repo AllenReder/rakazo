@@ -419,16 +419,19 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   };
   const directory = await scimDirectory(prisma, env);
   const mcpAuth = await prepareMcpAuthorization(env, prisma);
+  const procedureEnv = routerEnv(env);
   const auth = createAuth(prisma, {
     enrollMember: organizationEnrollment(env.enrollmentOrganizationId, { prisma, events, billing }),
     serverPlugins: [
       ...(mcpAuth?.plugins ?? []),
       telegramMiniApp(prisma, async (id, data) =>
-        (await import("@rakazo/adapters/telegram-client")).verifyTelegramLaunch(
-          id,
-          data,
-          telegramLaunchKey,
-        ),
+        procedureEnv.telegramMessagingIds?.includes(id)
+          ? null
+          : (await import("@rakazo/adapters/telegram-client")).verifyTelegramLaunch(
+              id,
+              data,
+              telegramLaunchKey,
+            ),
       ),
     ],
     directoryProvisioning: Boolean(directory),
@@ -721,7 +724,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     messagingWebhookOrigin: env.inboundOrigin ?? env.apiUrl ?? env.webOrigin,
     messagingDelivery,
     messaging: messagingRouterStatus(messaging, env.messagingOpenSignup, env.teamChatBotId),
-    env: routerEnv(env),
+    env: procedureEnv,
   };
   const router = createRouter(routerDeps);
   const app = new Hono();
