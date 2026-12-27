@@ -395,20 +395,6 @@ describePostgres("row-level security (PostgreSQL)", () => {
         }),
       );
       keep(
-        "attachmentUpload",
-        await o.attachmentUpload.create({
-          data: {
-            id: `upload-${tag}`,
-            runId: run.id,
-            name: "report.txt",
-            mimeType: "text/plain",
-            version: 1,
-            bytes: new Uint8Array([1]),
-            sealed: false,
-          },
-        }),
-      );
-      keep(
         "routine",
         await o.routine.create({
           data: {
@@ -527,6 +513,20 @@ describePostgres("row-level security (PostgreSQL)", () => {
         "steeringMessage",
         await o.steeringMessage.create({
           data: { messageId: message.id, botId: t.botId, userId: t.userId },
+        }),
+      );
+      keep(
+        "attachmentUpload",
+        await o.attachmentUpload.create({
+          data: {
+            id: `upload-${tag}`,
+            runId: run.id,
+            name: "report.txt",
+            mimeType: "text/plain",
+            version: 1,
+            bytes: new Uint8Array([1]),
+            sealed: false,
+          },
         }),
       );
       keep(
