@@ -10,6 +10,7 @@ import { BotAvatar, Button, Checkbox, Input, SectionHeading } from "@rakazo/ui-w
 import { Trash2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { errorText } from "../../lib/query/user-error";
 import { useEventListener } from "../../lib/use-event-listener";
 import { DeleteItemDialog } from "../shell/create-delete-dialogs";
@@ -167,6 +168,7 @@ export function CreateGroupForm({
   const [name, setName] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function create() {
@@ -192,7 +194,12 @@ export function CreateGroupForm({
           variant="ghost"
           size="icon-lg"
           aria-label={t`Cancel new group`}
-          onClick={onCancel}
+          data-panel-back=""
+          disabled={submitting}
+          onClick={() => {
+            if (name.trim() || selected.length) setDiscarding(true);
+            else onCancel();
+          }}
           className="text-muted-foreground"
         >
           <X className="size-4.5" strokeWidth={1.75} />
@@ -230,6 +237,13 @@ export function CreateGroupForm({
           {submitting ? <Trans>Creating…</Trans> : <Trans>Create group</Trans>}
         </Button>
       </div>
+      <ConfirmDialog
+        open={discarding}
+        title={<Trans>Discard unsaved changes?</Trans>}
+        confirmLabel={<Trans>Discard</Trans>}
+        onCancel={() => setDiscarding(false)}
+        onConfirm={onCancel}
+      />
     </>
   );
 }

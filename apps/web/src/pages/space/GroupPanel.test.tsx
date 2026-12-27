@@ -47,7 +47,7 @@ vi.mock("@rakazo/ui-web", async (importOriginal) => {
   };
 });
 
-import { GroupSettings } from "./GroupPanel";
+import { CreateGroupForm, GroupSettings } from "./GroupPanel";
 
 const group: Group = {
   id: "group-1",
@@ -179,6 +179,22 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   vi.unstubAllGlobals();
+});
+
+it("keeps selected members when backing out of a new group until the draft is discarded", async () => {
+  const cancel = vi.fn();
+  await act(async () => {
+    root.render(<CreateGroupForm bots={bots} onCancel={cancel} onCreate={async () => {}} />);
+  });
+  const member = container.querySelector<HTMLElement>('[role="checkbox"]')!;
+  await act(async () => member.click());
+  await click("Cancel new group");
+  expect(cancel).not.toHaveBeenCalled();
+  await click("Cancel");
+  expect(member.getAttribute("aria-checked")).toBe("true");
+  await click("Cancel new group");
+  await click("Discard");
+  expect(cancel).toHaveBeenCalledOnce();
 });
 
 describe("GroupSettings", () => {

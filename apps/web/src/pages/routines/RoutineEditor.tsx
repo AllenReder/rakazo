@@ -206,6 +206,7 @@ export function RoutineEditor({
         <Button
           variant="ghost"
           size="icon-lg"
+          data-panel-back=""
           onClick={() => leave(onBack)}
           className="text-muted-foreground"
           aria-label={t`Back`}

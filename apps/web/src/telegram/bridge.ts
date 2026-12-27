@@ -102,10 +102,15 @@ export function telegramBridge() {
         (focused ?? document).dispatchEvent(escapeKey);
         refresh();
         if (overlay || drawer || computer || escapeKey.defaultPrevented) return;
-        if (panel && Array.from(edits).some((node) => panel.contains(node))) return;
+        if (panel) {
+          // Editors own their dismissal and any unsaved-change confirmation.
+          panel.querySelector<HTMLButtonElement>("[data-panel-back]")?.click();
+          return;
+        }
       }
+      // Launch options can remain in the URL after closing a drawer. They are
+      // part of this same entry, so going back must not reload the document.
       if (history.state?.idx > 0) history.back();
-      else if (location.search) location.replace(location.pathname);
       else post("web_app_close");
     }
     if (event === "theme_changed") applyTheme(data.theme_params);

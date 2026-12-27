@@ -41,7 +41,13 @@ export function ChatPanelHeader({
       <div className="flex min-w-0 items-center gap-2 text-body text-muted-foreground">
         {children}
       </div>
-      <Button variant="floating" size="icon-lg" aria-label={closeLabel} onClick={onClose}>
+      <Button
+        variant="floating"
+        size="icon-lg"
+        aria-label={closeLabel}
+        data-panel-back=""
+        onClick={onClose}
+      >
         <X className="size-4.5" />
       </Button>
     </PanelHeader>
