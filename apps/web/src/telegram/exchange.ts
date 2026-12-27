@@ -23,5 +23,5 @@ export async function exchange(url: URL) {
   selectSpace(result.spaceId);
   const target = telegramDestination(result.botId, url.searchParams.get("open"));
   primeInitialBootstrap(target);
-  return { target };
+  return { target, chat: { clientId, botId: result.botId } };
 }

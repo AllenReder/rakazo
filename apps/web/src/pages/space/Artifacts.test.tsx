@@ -8,6 +8,8 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
+import type { TelegramChat } from "../../telegram/chat-context";
+import { TelegramChatContext } from "../../telegram/chat-context";
 
 const api = vi.hoisted(() => ({
   listSpace: vi.fn(),
@@ -19,7 +21,11 @@ const api = vi.hoisted(() => ({
   copy: vi.fn(),
 }));
 vi.mock("../../lib/copy-text", () => ({ useCopyText: () => [false, api.copy] }));
-const rpcClient = vi.hoisted(() => ({ artifacts: api, bootstrap: vi.fn() }));
+const rpcClient = vi.hoisted(() => ({
+  artifacts: api,
+  bootstrap: vi.fn(),
+  telegramClient: { update: vi.fn() },
+}));
 vi.mock("../../lib/query/rpc", () => ({
   rpc: rpcClient,
   rpcForSpace: () => rpcClient,
@@ -169,7 +175,7 @@ beforeEach(() => {
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 });
 
-async function renderArtifacts(entry = "/app/artifacts") {
+async function renderArtifacts(entry = "/app/artifacts", chat: TelegramChat | null = null) {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -179,7 +185,14 @@ async function renderArtifacts(entry = "/app/artifacts") {
         <QueryClientProvider client={queryClient}>
           <MemoryRouter initialEntries={[entry]}>
             <Routes>
-              <Route path="/app/artifacts/:artifactId?" element={<ArtifactsPage />} />
+              <Route
+                path="/app/artifacts/:artifactId?"
+                element={
+                  <TelegramChatContext value={chat}>
+                    <ArtifactsPage />
+                  </TelegramChatContext>
+                }
+              />
             </Routes>
           </MemoryRouter>
         </QueryClientProvider>,
@@ -674,6 +687,58 @@ it.each(["text/markdown", "text/plain"])(
     }
   },
 );
+
+it("shares only the visible version in the launching Mini App chat and resets the button on a version change", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const chat = { botId: "bot-a", clientId: "paired-client" };
+  const v1 = {
+    ...artifact("notes.md", "original"),
+    botId: chat.botId,
+    contentBase64: btoa("first"),
+  };
+  const v2 = { ...v1, id: "second", version: 2, contentBase64: btoa("last") };
+  api.listSpace.mockResolvedValue({ items: [v2], nextCursor: null });
+  api.listVersions.mockResolvedValue([v2, v1]);
+  api.getById.mockImplementation(({ artifactId }) =>
+    Promise.resolve(artifactId === v1.id ? v1 : v2),
+  );
+  rpcClient.telegramClient.update.mockResolvedValue(null);
+  const page = await renderArtifacts("/app/artifacts/second", chat);
+  try {
+    const choose = async (id: string) => {
+      const select = page.container.querySelector<HTMLSelectElement>(
+        'select[aria-label="Version"]',
+      )!;
+      await act(async () => {
+        select.value = id;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await act(flush);
+    };
+    const transfer = () =>
+      page.container.querySelector<HTMLButtonElement>('button[aria-live="polite"]');
+    await act(flush);
+    await choose(v1.id);
+    expect(page.container.querySelector("[data-file-preview-body]")?.textContent).toContain(
+      "first",
+    );
+    await act(async () => transfer()!.click());
+    expect(rpcClient.telegramClient.update).toHaveBeenCalledWith({
+      ...chat,
+      action: expect.objectContaining({ kind: "sendFile", artifactId: v1.id }),
+    });
+    expect(transfer()?.disabled).toBe(true);
+    await choose(v2.id);
+    expect(transfer()?.disabled).toBe(false);
+    await act(async () =>
+      page.container.querySelector<HTMLButtonElement>("[data-artifact-back]")!.click(),
+    );
+    expect(page.container.querySelector("[data-file-preview-body]")).toBeNull();
+  } finally {
+    await page.cleanup();
+    vi.unstubAllGlobals();
+  }
+});
 
 it("closes an open artifact on Escape, restoring a maximized preview first", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

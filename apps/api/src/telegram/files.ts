@@ -1,8 +1,14 @@
-import { TelegramRequestError } from "@rakazo/adapters/telegram-client";
-import { formatFileSize } from "@rakazo/core";
-import { IsolationError } from "@rakazo/db";
+import { TelegramRequestError, telegramUploadLimit } from "@rakazo/adapters/telegram-client";
+import type { Actor } from "@rakazo/contracts";
+import { ClientError, formatFileSize } from "@rakazo/core";
+import { IsolationError, runAsTenant } from "@rakazo/db";
+import { getOwnedArtifact } from "../content/artifacts.js";
+import type { RouterDeps } from "../router.js";
+import { resolveThreadTarget } from "../threads/thread-target.js";
 import type { Action } from "./cards.js";
 import { button, openButton, remember, showCard } from "./cards.js";
+import type { Connection } from "./connections.js";
+import { clientApi } from "./connections.js";
 import { fileUnavailable, sendFile } from "./media.js";
 import { back, pageOf } from "./menus.js";
 import type { Chat } from "./session.js";
@@ -108,20 +114,94 @@ export async function downloadFile(
 ) {
   try {
     const sent = await sendFile(chat, id, { size, replyTo });
-    const key = messageId ? `history:${sent.message_id}` : `library:${sent.message_id}:${id}`;
-    await remember(chat, key, sent.message_id, messageId);
+    if (messageId) await remember(chat, `history:${sent.message_id}`, sent.message_id, messageId);
+    else await remember(chat, downloadKey(sent.message_id, id), sent.message_id);
   } catch (error) {
     if (!(error instanceof TelegramRequestError) || error.kind === "blocked") throw error;
     await fileUnavailable(chat, error.kind === "tooLarge", false, id);
   }
 }
 
+function downloadKey(request: string | number, id: string) {
+  return `library:${request}:${id}`;
+}
+
+/** Deliver the exact version from the Mini App without putting the file at a public URL.
+ * Neither a destination nor file bytes can be supplied by the browser. */
+export async function sendPrivateFile(
+  deps: RouterDeps,
+  actor: Actor,
+  client: Connection,
+  { artifactId, clientNonce }: { artifactId: string; clientNonce: string },
+  signal?: AbortSignal,
+) {
+  const { id: clientId, botId, ownerId } = client;
+  if (!ownerId) throw new IsolationError();
+  const api = await clientApi(deps, client, signal);
+  const [file, target] = await runAsTenant(actor, () =>
+    Promise.all([
+      getOwnedArtifact(deps, actor, { botId, artifactId }),
+      resolveThreadTarget(deps.prisma, actor, { botId }),
+    ]),
+  );
+  const route = await deps.prisma.telegramRoute.findFirst({
+    where: {
+      clientId,
+      chatId: ownerId,
+      groupId: null,
+      paused: false,
+      threadId: target.threadId,
+      client: { userId: actor.userId, ownerId },
+    },
+  });
+  if (!route) throw new IsolationError();
+  if (file.size > telegramUploadLimit)
+    throw new ClientError("BAD_REQUEST", "This file is too large for Telegram. Use Download.");
+  const delivery = { routeId: route.id, key: downloadKey(clientNonce, artifactId) };
+  const claim = await deps.prisma.telegramReceipt.createMany({
+    data: [delivery],
+    skipDuplicates: true,
+  });
+  if (!claim.count) {
+    const previous = await deps.prisma.telegramReceipt.findUnique({
+      where: { routeId_key: delivery },
+      select: { telegramId: true },
+    });
+    if (previous?.telegramId) return;
+    throw new ClientError(
+      "CONFLICT",
+      "This transfer was already requested. Check your private chat.",
+    );
+  }
+  try {
+    const sent = await api.upload(
+      ownerId,
+      {
+        name: file.name,
+        mimeType: file.mimeType,
+        bytes: Buffer.from(file.contentBase64, "base64"),
+      },
+      { document: true, silent: true },
+    );
+    await deps.prisma.telegramReceipt.updateMany({
+      where: delivery,
+      data: { telegramId: sent.message_id },
+    });
+  } catch (error) {
+    if (!(error instanceof TelegramRequestError)) throw error;
+    throw new ClientError(
+      "BAD_REQUEST",
+      "Could not send the file. Check your private Telegram chat.",
+    );
+  }
+}
+
 /** Library downloads have no original message to quote. Reattach that exact version. */
 export async function quotedFile(chat: Chat, telegramId: number) {
-  const prefix = `library:${telegramId}:`;
   const row = await chat.deps.prisma.telegramReceipt.findFirst({
-    where: { routeId: chat.route.id, telegramId, key: { startsWith: prefix } },
+    where: { routeId: chat.route.id, telegramId, key: { startsWith: "library:" } },
     select: { key: true },
   });
-  return row?.key.slice(prefix.length);
+  // The request component is either a Telegram message number or a Mini App UUID.
+  return row?.key.split(":").slice(2).join(":") || undefined;
 }

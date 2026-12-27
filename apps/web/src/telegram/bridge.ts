@@ -110,7 +110,9 @@ export function telegramBridge() {
       }
       // Launch options can remain in the URL after closing a drawer. They are
       // part of this same entry, so going back must not reload the document.
+      const list = document.querySelector<HTMLButtonElement>("[data-artifact-back]");
       if (history.state?.idx > 0) history.back();
+      else if (list?.getClientRects().length) list.click();
       else post("web_app_close");
     }
     if (event === "theme_changed") applyTheme(data.theme_params);

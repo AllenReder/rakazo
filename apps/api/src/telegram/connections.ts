@@ -352,6 +352,10 @@ export function telegramClientRoutes({ deps, authed }: RouterContext) {
                 },
               });
               if (!removed.count && action.routeId) throw stale();
+            } else if (action.kind === "sendFile") {
+              const { sendPrivateFile } = await import("./files.js");
+              await sendPrivateFile(deps, actor, client, action, signal);
+              return status(deps, client);
             } else if (action.kind === "profile") {
               try {
                 await (await clientApi(deps, client, signal)).setProfile(bot);

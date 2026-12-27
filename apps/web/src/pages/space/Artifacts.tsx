@@ -16,6 +16,7 @@ import {
   Button,
   buttonVariants,
   CopyTextFallback,
+  cn,
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -54,7 +55,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { IconTooltip } from "../../components/IconTooltip";
 import { PdfViewer } from "../../components/messages/PdfViewer";
@@ -64,7 +65,6 @@ import { Notice } from "../../components/Notice";
 import { WindowChrome } from "../../components/WindowChrome";
 import { takeInitialBootstrap } from "../../lib/bootstrap";
 import { useCopyText } from "../../lib/copy-text";
-import { formatRelativeTime } from "../../lib/locale/relative-time";
 import { decodeArtifactBase64, downloadArtifactBytes } from "../../lib/pages/artifact-open";
 import { selectFilePreviewContents } from "../../lib/pages/file-preview-selection";
 import { useObjectUrl } from "../../lib/pages/use-object-url";
@@ -81,6 +81,7 @@ import {
 } from "../shell/shell-shortcuts";
 import type { ArtifactSummary, ViewMode } from "./artifact-list";
 import { BrowsingPane, IndexPane, LoadMoreButton } from "./artifact-list";
+import { ArtifactVersionActions } from "./artifact-version-actions";
 
 const viewModePreference = createStoredPreference<ViewMode>({
   key: "rakazo:artifacts-view-mode",
@@ -284,7 +285,12 @@ export function ArtifactsPage() {
 
   return (
     <div className="flex h-full min-w-0 flex-col bg-background text-foreground/90">
-      <header className="app-drag flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3">
+      <header
+        className={cn(
+          "app-drag flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3",
+          artifactId && !desktopBridge() && "max-lg:hidden",
+        )}
+      >
         {desktopBridge() ? <WindowChrome /> : null}
         {selected && !artifactId ? (
           <>
@@ -725,6 +731,8 @@ function PreviewPane({
   onEscape: () => void;
 }) {
   const { t } = useLingui();
+  const navigate = useNavigate();
+  const fromList = useLocation().state?.fromArtifactList;
   const [copied, copy, copyFailed, resetCopy, copyFailedText] = useCopyText();
   const queries = useSpaceQueries();
   const versionsQuery = useQuery(
@@ -770,7 +778,20 @@ function PreviewPane({
       }
       className="flex min-w-0 flex-1 flex-col"
     >
-      <header className="flex items-center gap-3 border-b border-border px-6 py-3">
+      <header className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2 lg:flex-nowrap lg:gap-3 lg:px-6 lg:py-3">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="shrink-0 text-muted-foreground lg:hidden"
+          aria-label={t`Back to list`}
+          data-artifact-back=""
+          onClick={() => {
+            if (fromList) void navigate(-1);
+            else void navigate("/app/artifacts", { replace: true });
+          }}
+        >
+          <ChevronLeft className="rtl:rotate-180" />
+        </Button>
         <div className="min-w-0 flex-1">
           <SectionHeading as="h2" variant="title" className="truncate">
             {state.status === "ready" ? state.artifact.name : null}
@@ -781,18 +802,12 @@ function PreviewPane({
             </p>
           ) : null}
         </div>
-        {versions && versions.length > 1 && selectedVersionId ? (
-          <OptionSelect
-            aria-label={t`Version`}
-            className="w-auto shrink-0 text-body-sm"
-            value={selectedVersionId}
-            options={versions.map((entry) => ({
-              value: entry.id,
-              label: `v${entry.version} (${formatRelativeTime(entry.createdAt)})`,
-            }))}
-            onValueChange={setSelectedVersionId}
-          />
-        ) : null}
+        <ArtifactVersionActions
+          artifact={state.status === "ready" ? state.artifact : undefined}
+          versions={versions}
+          selectedId={selectedVersionId}
+          onSelect={setSelectedVersionId}
+        />
         {state.status === "ready" ? (
           <>
             {["markdown", "text"].includes(artifactPreviewKind(state.artifact.mimeType)) ? (
@@ -821,12 +836,16 @@ function PreviewPane({
             <Button
               variant="outline"
               size="sm"
+              aria-label={t`Download`}
+              className="max-lg:w-8 max-lg:px-0"
               onClick={() =>
                 downloadArtifactBytes(state.artifact.name, state.artifact.mimeType, state.bytes)
               }
             >
-              <Download className="me-1.5" size={15} strokeWidth={1.9} />
-              <Trans>Download</Trans>
+              <Download className="lg:me-1.5" size={15} strokeWidth={1.9} />
+              <span className="hidden lg:inline">
+                <Trans>Download</Trans>
+              </span>
             </Button>
             <IconTooltip label={maximized ? t`Show list` : t`Maximize`}>
               <Button
@@ -834,7 +853,7 @@ function PreviewPane({
                 size="icon"
                 aria-label={maximized ? t`Show list` : t`Maximize`}
                 onClick={onToggleMaximize}
-                className="text-muted-foreground"
+                className="hidden text-muted-foreground lg:inline-flex"
               >
                 {maximized ? (
                   <Minimize2 size={15} strokeWidth={1.9} />
@@ -847,7 +866,7 @@ function PreviewPane({
         ) : null}
       </header>
 
-      <div className="min-h-0 flex-1 p-5">
+      <div className="min-h-0 flex-1 p-2 lg:p-5">
         {state.status === "loading" ? (
           <div className="grid h-full place-items-center text-body text-muted-foreground/80">
             <Spinner aria-label={t`Loading…`} />
@@ -898,7 +917,7 @@ function ArtifactPreview({
             data-file-preview-body
             // biome-ignore lint/a11y/noNoninteractiveTabindex: Focus the file body for keyboard selection.
             tabIndex={0}
-            className="mx-auto w-full max-w-[760px] px-8 py-10 text-body-lg leading-7 text-foreground"
+            className="mx-auto w-full max-w-[760px] px-4 py-5 text-body-lg leading-7 text-foreground lg:px-8 lg:py-10"
           >
             <ChatMarkdown>{new TextDecoder("utf-8").decode(bytes)}</ChatMarkdown>
           </article>

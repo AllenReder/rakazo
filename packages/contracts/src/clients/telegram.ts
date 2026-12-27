@@ -26,6 +26,7 @@ const action = z.discriminatedUnion("kind", [
   preferences.partial().extend({ kind: z.literal("preferences") }),
   z.object({ kind: z.literal("refresh") }),
   z.object({ kind: z.literal("profile") }),
+  z.object({ kind: z.literal("sendFile"), artifactId: Id, clientNonce: z.uuid() }),
   z.object({ kind: z.literal("unlinkGroup"), groupId: Id, routeId: Id.optional() }),
   z.object({ kind: z.literal("disconnect") }),
 ]);

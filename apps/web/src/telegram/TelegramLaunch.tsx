@@ -4,12 +4,14 @@ import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { PageLoading } from "../components/PageLoading";
+import type { TelegramChat } from "./chat-context";
+import { TelegramChatContext } from "./chat-context";
 import { post } from "./native";
 import { telegramLaunch } from "./startup";
 
 export default function TelegramLaunch({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
-  const [state, setState] = useState<"pending" | "ready" | "expired" | "offline">("pending");
+  const [state, setState] = useState<"pending" | TelegramChat | "expired" | "offline">("pending");
   useEffect(() => {
     if (state !== "pending") return;
     let active = true;
@@ -20,14 +22,15 @@ export default function TelegramLaunch({ children }: { children: ReactNode }) {
         return;
       }
       void navigate(result.target, { replace: true });
-      setState("ready");
+      setState(result.chat);
       post("web_app_setup_back_button", { is_visible: true });
     });
     return () => {
       active = false;
     };
   }, [navigate, state]);
-  if (state === "ready") return children;
+  if (typeof state === "object")
+    return <TelegramChatContext value={state}>{children}</TelegramChatContext>;
   if (state === "pending") return <PageLoading />;
   return (
     <main className="grid h-full place-items-center bg-background p-6">

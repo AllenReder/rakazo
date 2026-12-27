@@ -432,6 +432,67 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("Telegram history", () => {
     );
   });
 
+  it("sends a Mini App version privately once, refuses other chats, and lets a reply reference the selected version", async () => {
+    const { botId, app, cookie, telegram } = fixture;
+    const peer = await rpc("bots/create", {
+      name: "Neighbor",
+      description: "",
+      instructions: "",
+      notifyOnFinish: true,
+    });
+    await discardBotIntroRun(app, cookie, peer.id);
+    const group = await rpc("groups/create", { name: "Private project", botIds: [botId, peer.id] });
+    const upload = (scope: { botId: string } | { groupId: string }, value: string) =>
+      rpc("artifacts/create", {
+        ...scope,
+        name: "notes.md",
+        mimeType: "text/markdown",
+        contentBase64: Buffer.from(value).toString("base64"),
+        clientNonce: randomUUID(),
+      });
+    const first = await upload({ botId }, "chosen version");
+    await upload({ botId }, "newer text");
+    const other = await upload({ botId: peer.id }, "other bot");
+    const shared = await upload({ groupId: group.id }, "group copy");
+    await connect();
+    const clientId = (await rpc("telegramClient/get", { botId }))!.id;
+    const transfer = (artifactId: string, clientNonce = randomUUID()) =>
+      post("telegramClient/update", {
+        botId,
+        clientId,
+        action: { kind: "sendFile", artifactId, clientNonce },
+      });
+    for (const file of [other, shared])
+      expect((await transfer(file.id)).status).toBeGreaterThanOrEqual(400);
+    expect(telegram.uploads).toHaveLength(0);
+    const nonce = randomUUID();
+    const attempts = await Promise.all([transfer(first.id, nonce), transfer(first.id, nonce)]);
+    expect(attempts.some((r) => r.ok)).toBe(true);
+    expect(attempts.every((r) => r.ok || r.status === 409)).toBe(true);
+    expect((await transfer(first.id, nonce)).ok).toBe(true);
+    expect(telegram.uploads).toEqual([
+      expect.objectContaining({
+        chatId: String(owner),
+        name: first.name,
+        method: "sendDocument",
+        bytes: Buffer.from("chosen version"),
+      }),
+    ]);
+    const saved = telegram.requests.findLast((r) => r.method === "sendDocument")!;
+    await send({
+      message: { ...dm("use this copy", 733), reply_to_message: dm("notes", saved.message_id) },
+    });
+    const followUp = (await rpc("threads/get", { botId })).messages.findLast(
+      (m) => m.role === "user",
+    );
+    expect(followUp?.blocks).toContainEqual(
+      expect.objectContaining({ kind: "file", artifactId: first.id }),
+    );
+    await rpc("telegramClient/update", { botId, clientId, action: { kind: "disconnect" } });
+    expect((await transfer(first.id)).status).toBe(409);
+    expect(telegram.uploads).toHaveLength(1);
+  });
+
   it("clears the buttons of an unanswered question stopped on the web, including its on-demand Telegram review", async () => {
     const { telegram, botId } = fixture;
     await connect();
