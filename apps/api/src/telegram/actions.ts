@@ -3,6 +3,7 @@ import {
   answerableAskMessageIds,
   isApprovalAskBlock,
   isSecretAskBlock,
+  ringingCall,
   toggleAskChoice,
 } from "@rakazo/core";
 import { IsolationError, runAsTenant } from "@rakazo/db";
@@ -10,29 +11,24 @@ import { resolveThreadTarget } from "../threads/thread-target.js";
 import type { Action } from "./cards.js";
 import { button, openButton, remember, showCard } from "./cards.js";
 import { settingsChanged } from "./connections.js";
-import { bindGroup, createGroup, guardGroup } from "./groups.js";
+import { bindGroup, createGroup, groupMenu, guardGroup, linkedGroupCard } from "./groups.js";
+import { history, historyItem, search } from "./history.js";
 import { sendFile, speak } from "./media.js";
 import {
   botDirectory,
   files,
   helpCard,
-  history,
   home,
   models,
+  pageOf,
   settingsCard,
   shortcuts,
   statusCard,
   visibleWork,
 } from "./menus.js";
 import { draftId, formatSteps } from "./progress.js";
-import {
-  approvalVersion,
-  askCard,
-  messageAt,
-  messageSummary,
-  requestCard,
-  visibleText,
-} from "./render.js";
+import { asReaction, pickReaction, reactTo } from "./reactions.js";
+import { approvalVersion, askCard, messageAt, requestCard, visibleText } from "./render.js";
 import { routines, routineVersion } from "./routines.js";
 import type { Chat } from "./session.js";
 import { compact } from "./session.js";
@@ -329,73 +325,48 @@ export async function perform(chat: Chat, action: Action, nonce: string, edit?: 
     await rpc.threads.markRead({ ...target, displayedSeq: displayed });
     return showCard(chat, { text: t("已标为已读", "Marked read"), silent: true });
   }
+  if (command === "react" && id && edit) return pickReaction(chat, id, edit);
+  if (command === "emoji" && id && edit) {
+    const emoji = asReaction(value);
+    if (!emoji) throw new IsolationError();
+    await reactTo(chat, id, emoji, nonce, edit);
+    return show({ text: t(`已回应 ${emoji}`, `Reacted ${emoji}`), silent: true });
+  }
   if (command === "pin" && id) {
-    const pins = await rpc.threads.pins(target);
-    const pinned = !pins.some((p) => p.messageId === id);
+    const pinned =
+      value === undefined
+        ? !(await rpc.threads.pins(target)).some((p) => p.messageId === id)
+        : value === "true";
     await rpc.threads.setPin({ ...target, messageId: id, pinned });
+    if (value !== undefined)
+      return historyItem(chat, { command: "chat", id, page: action.page }, edit);
     return showCard(chat, {
       text: pinned ? t("已置顶", "Pinned") : t("已取消置顶", "Unpinned"),
       silent: true,
     });
   }
   if (command === "history" || command === "pins") return history(chat, action, edit);
-  if (command === "chat" && id) {
-    const m = await messageAt(chat, id);
-    if (!m) throw new IsolationError();
-    const result = await showCard(chat, {
-      text: compact(messageSummary(m) || t("查看消息", "View message"), 4000),
-      rows: [
-        [
-          button(t("置顶 / 取消", "Toggle pin"), "pin", { id }),
-          button(t("稍后读", "Mark unread"), "unread", { id }),
-          ...openButton(chat, t("定位原文", "Open original"), `message:${id}`),
-        ],
-      ],
-    });
-    await remember(chat, `history:${result}`, result, id);
-    return;
-  }
-  if (command === "search") {
-    if (!value) {
-      await guardGroup(chat);
-      const prompt = await chat.api.call("sendMessage", {
-        chat_id: route.chatId,
-        text: t("回复这条消息，搜索当前会话。", "Reply to search this chat."),
-        reply_markup: {
-          force_reply: true,
-          input_field_placeholder: t("搜索关键词", "Search terms"),
-        },
-        disable_notification: true,
-      });
-      await remember(chat, `search:${prompt.message_id}`, prompt.message_id);
-      return;
-    }
-    const { hits } = await rpc.search.query({ q: value });
-    const matches = hits.filter(
-      (h) =>
-        h.messageId &&
-        (route.groupId ? h.groupId === route.groupId : h.botId === client.botId && !h.groupId),
-    );
-    return show({
-      text: matches.length
-        ? t("搜索结果", "Search results")
-        : t("本会话没有匹配的结果。", "No matches in this chat."),
-      rows: [
-        ...matches
-          .slice(0, 10)
-          .map((h) => [button(h.snippet || h.title, "chat", { id: h.messageId })]),
-        openButton(chat, t("搜索全部会话", "Search all chats"), "search"),
-      ],
-    });
-  }
+  if (command === "chat" || command === "attachment") return historyItem(chat, action, edit);
+  if (command === "search") return search(chat, value, edit);
   if (route.groupId) {
+    if (command === "home" || command === "help" || command === "app") return show(groupMenu(chat));
     return show({
       text: t("请在私聊中管理助手。", "Manage this bot in private."),
-      rows: [openButton(chat, t("打开会话", "Open chat"))],
+      rows: [
+        [{ text: t("打开私聊", "Open private chat"), url: `https://t.me/${client.username}` }],
+      ],
     });
   }
   const botId = client.botId;
   switch (command) {
+    case "declineCall": {
+      const message = id && (await messageAt(chat, id));
+      const call = message && message.botId === botId && ringingCall([message]);
+      if (!call || call.callId !== value)
+        return showCard(chat, { text: t("来电已结束。", "This call has ended."), silent: true });
+      await rpc.notifications.declineIncomingCall({ callId: call.callId });
+      return;
+    }
     case "app":
       return show(shortcuts(chat));
     case "bots":
@@ -479,7 +450,17 @@ export async function perform(chat: Chat, action: Action, nonce: string, edit?: 
           ? t("已连接的群聊", "Linked groups")
           : t("在私人群内发送 /bind 连接群聊。", "Send /bind in a private group to connect it."),
         rows: [
-          ...(status?.groups.map((g) => [button(g.name, "unbind", { id: g.id })]) ?? []),
+          ...pageOf(
+            chat,
+            action,
+            status?.groups.map((g) => [
+              button(
+                g.paused ? t(`已暂停 · ${g.name}`, `Paused · ${g.name}`) : g.name,
+                "linkedGroup",
+                { id: g.id },
+              ),
+            ]) ?? [],
+          ),
           [
             {
               text: t("添加到私人群", "Add to a private group"),
@@ -494,33 +475,28 @@ export async function perform(chat: Chat, action: Action, nonce: string, edit?: 
       if (id && value) return createGroup(chat, id, value, edit);
       break;
     case "confirmBind":
-      if (id && value) return bindGroup(chat, id, value, edit);
-      break;
+      if (id && value && action.version) return bindGroup(chat, id, value, action.version, edit);
+      return show({ text: t("请在群里重新发送 /bind。", "Send /bind in the group again.") });
+    case "linkedGroup":
     case "unbind":
-      if (id)
-        return show({
-          text: t(
-            "解除这个群的同步？已有消息将保留。",
-            "Disconnect this group? Existing messages will stay.",
-          ),
-          rows: [
-            [
-              button(t("解除同步", "Disconnect"), "confirmUnbind", { id }, "danger"),
-              button(t("取消", "Cancel"), "groups"),
-            ],
-          ],
-        });
+      if (id) return show(await linkedGroupCard(chat, id, command === "unbind"));
       break;
     case "confirmUnbind":
-      if (id) {
+      if (id && action.version) {
         await rpc.telegramClient.update({
           botId,
           clientId: client.id,
-          action: { kind: "unlinkGroup", groupId: id },
+          action: { kind: "unlinkGroup", groupId: id, routeId: action.version },
         });
-        return show({ text: t("已解除群同步", "Group disconnected") });
+        return show({
+          text: t("已解除群同步", "Group disconnected"),
+          rows: [[button(t("已连接的群聊", "Linked groups"), "groups")]],
+        });
       }
-      break;
+      return show({
+        text: t("请重新打开群聊设置。", "Reopen group settings."),
+        rows: [[button(t("已连接的群聊", "Linked groups"), "groups")]],
+      });
     case "computer":
       return show({
         text: t("助手电脑", "Computer"),

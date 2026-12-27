@@ -2,6 +2,7 @@ import { advisoryLock } from "@rakazo/adapters";
 import type { TelegramChat, TelegramMessage } from "@rakazo/adapters/telegram-client";
 import { IsolationError, runAsTenant } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
+import type { Card } from "./cards.js";
 import { button, openButton, showCard } from "./cards.js";
 import type { Connection, Route } from "./connections.js";
 import { clientApi, digest, settingsChanged } from "./connections.js";
@@ -52,7 +53,15 @@ export async function groupAllowed(receiver: Receiver, route: Route) {
     lead.id === receiver.client.id
       ? receiver.api
       : await clientApi(receiver.deps, lead, receiver.signal);
-  return verifyRoster(api, route.chatId, receiver.client.ownerId!, route.clientId, current.clients);
+  return Boolean(
+    await verifyRoster(
+      api,
+      route.chatId,
+      receiver.client.ownerId!,
+      route.clientId,
+      current.clients,
+    ),
+  );
 }
 
 export async function pauseGroup(receiver: Receiver, route: Route) {
@@ -95,8 +104,8 @@ export async function privateChat(receiver: Receiver) {
   return route ? openChat(receiver, route) : null;
 }
 
-function roomFingerprint(room: NonNullable<Awaited<ReturnType<typeof discoverGroup>>>) {
-  return digest(JSON.stringify([room.name, room.bots.map((b) => b.id)]));
+function roomFingerprint(room: { name: string; bots: { id: string }[] }) {
+  return digest(JSON.stringify([room.name, room.bots.map((b) => b.id).sort()]));
 }
 
 async function mismatch(chat: Chat, edit?: number) {
@@ -126,13 +135,16 @@ export async function offerGroups(receiver: Receiver, group: TelegramChat) {
   const choices = (await chat.rpc.groups.list()).filter(
     (g) => g.members.length === ids.size && g.members.every((m) => ids.has(m.botId)),
   );
-  const rows = choices.map((g) => [button(g.name, "confirmBind", { id: g.id, value: chatId })]);
+  const version = roomFingerprint(room);
+  const rows = choices.map((g) => [
+    button(g.name, "confirmBind", { id: g.id, value: chatId, version }),
+  ]);
   if (!choices.length)
     rows.push([
       button(
         t("新建并连接", "Create and connect"),
         "createGroup",
-        { id: roomFingerprint(room), value: chatId },
+        { id: version, value: chatId },
         "primary",
       ),
     ]);
@@ -171,14 +183,22 @@ export async function createGroup(chat: Chat, expected: string, chatId: string, 
   });
   if (prior && prior.groupId !== existing?.id) return mismatch(chat, edit);
   const group = existing ?? (await chat.rpc.groups.create({ name: room.name, botIds }));
-  return bindGroup(chat, group.id, chatId, edit);
+  return bindGroup(chat, group.id, chatId, expected, edit);
 }
 
-export async function bindGroup(chat: Chat, groupId: string, chatId: string, edit?: number) {
+export async function bindGroup(
+  chat: Chat,
+  groupId: string,
+  chatId: string,
+  expected: string,
+  edit?: number,
+) {
   const { receiver, client, api, deps, t } = chat;
   if (chat.route.groupId || !client.ownerId) throw new IsolationError();
   const target = await members(receiver, groupId);
-  if (!target || !(await verifyRoster(api, chatId, client.ownerId, client.id, target.clients))) {
+  const verified =
+    target && (await verifyRoster(api, chatId, client.ownerId, client.id, target.clients));
+  if (!target || !verified || roomFingerprint(verified) !== expected) {
     await showCard(
       chat,
       {
@@ -230,6 +250,87 @@ export async function bindGroup(chat: Chat, groupId: string, chatId: string, edi
     edit,
   );
   if (saved) await settingsChanged(deps, client.userId, true);
+}
+
+export function groupMenu(chat: Chat): Card {
+  const { t } = chat;
+  return {
+    text: t(
+      "直接发消息，或用 @用户名、引用回复来点名助手。",
+      "Message the group, mention a bot by username or reply to its message.",
+    ),
+    rows: [
+      [button(t("当前任务", "Status"), "status"), button(t("最近消息", "History"), "history")],
+      [button(t("搜索群聊", "Search chat"), "search"), button(t("置顶消息", "Pins"), "pins")],
+      [button(t("标为已读", "Mark read"), "read"), button(t("标为未读", "Mark unread"), "unread")],
+      openButton(chat, t("在 Rakazo 中打开", "Open in Rakazo")),
+    ],
+  };
+}
+
+// Telegram's private message links use an MTProto channel id, never a basic group's chat id.
+function supergroupLink(chatId: string, messageId?: number | null) {
+  const channel = -Number(chatId) - 1_000_000_000_000;
+  if (!messageId || !Number.isSafeInteger(channel) || channel < 1 || channel > 997_852_516_352)
+    return;
+  return `https://t.me/c/${channel}/${messageId}`;
+}
+
+export async function linkedGroupCard(
+  chat: Chat,
+  groupId: string,
+  confirm: boolean,
+): Promise<Card> {
+  const { client, t, deps } = chat;
+  const route = await deps.prisma.telegramRoute.findFirst({
+    where: { groupId, clientIds: { has: client.id } },
+    include: {
+      thread: { select: { group: { select: { name: true } } } },
+      receipts: {
+        where: { telegramId: { gt: 0 }, messageId: { not: null } },
+        orderBy: { telegramId: "desc" },
+        select: { telegramId: true },
+        take: 1,
+      },
+    },
+  });
+  const name = route?.thread.group?.name;
+  if (!route || !name || chat.route.groupId) throw new IsolationError();
+  if (confirm)
+    return {
+      text: t(
+        `解除「${name}」的同步？已有消息将保留。`,
+        `Disconnect “${name}”? Existing messages will stay.`,
+      ),
+      rows: [
+        [
+          button(
+            t("解除同步", "Disconnect"),
+            "confirmUnbind",
+            { id: groupId, version: route.id },
+            "danger",
+          ),
+          button(t("取消", "Cancel"), "linkedGroup", { id: groupId }),
+        ],
+      ],
+    };
+  const link = !route.paused && supergroupLink(route.chatId, route.receipts[0]?.telegramId);
+  return {
+    text: route.paused
+      ? t(
+          `${name} · 已暂停\n\n核对成员和管理员权限后，在群内重新发送 /bind。`,
+          `${name} · Paused\n\nCheck members and admin access, then send /bind in the group again.`,
+        )
+      : name,
+    rows: [
+      link ? [{ text: t("回到 Telegram 群聊", "Open Telegram group"), url: link }] : [],
+      openButton(chat, t("在 Rakazo 中打开", "Open in Rakazo"), `group:${groupId}`),
+      [
+        button(t("‹ 返回", "‹ Back"), "groups"),
+        button(t("解除同步", "Disconnect"), "unbind", { id: groupId }),
+      ],
+    ],
+  };
 }
 
 export async function senderFor(chat: Chat, botId: string | undefined) {

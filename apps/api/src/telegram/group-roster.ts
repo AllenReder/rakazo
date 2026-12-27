@@ -88,9 +88,9 @@ export async function verifyRoster(
   bots: Candidate[],
 ) {
   try {
-    return Boolean(await verify(api, chatId, ownerId, coordinatorId, bots));
+    return await verify(api, chatId, ownerId, coordinatorId, bots);
   } catch (error) {
-    if (inaccessible(error)) return false;
+    if (inaccessible(error)) return null;
     throw error;
   }
 }

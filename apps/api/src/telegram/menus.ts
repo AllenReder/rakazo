@@ -10,7 +10,6 @@ import { miniAppUrl } from "./bot-menu.js";
 import type { Action, Button, Card, Command } from "./cards.js";
 import { button, openButton, showCard } from "./cards.js";
 import { runDelivery } from "./delivery.js";
-import { messageSummary } from "./render.js";
 import type { Chat } from "./session.js";
 import { compact } from "./session.js";
 
@@ -198,8 +197,8 @@ export function helpCard(chat: Chat): Card {
   const { t, client } = chat;
   return {
     text: t(
-      `直接聊天，或引用原消息继续。\n\n/menu  快捷菜单\n/app  收件箱、工具和应用\n/bots  打开其他助手的私聊\n/status  查看进度、停止任务\n/retry  重试失败的回复\n/model  切换模型和思考强度\n/tasks  管理定时任务\n/files  获取文件\n/search 关键词  搜索本会话\n/history  浏览历史和置顶消息\n/read  同步已读进度\n/unread  标为未读\n/pin  引用消息置顶或取消\n/listen  朗读引用的回复\n/settings  通知与语音\n\n多助手群聊\n将已配对助手添加到只有你的私人群里，给其中一个助手管理员权限，然后在群内发送 /bind@${client.username}。`,
-      `Send a message, or quote one to follow up.\n\n/menu  Quick menu\n/app  Inbox, tools and apps\n/bots  Open another bot\n/status  Review or stop active work\n/retry  Retry a failed reply\n/model  Change model or thinking\n/tasks  Manage routines\n/files  Get files\n/search query  Search this chat\n/history  Recent and pinned messages\n/read  Mark delivered messages read\n/unread  Mark unread\n/pin  Reply to pin or unpin\n/listen  Read the quoted reply aloud\n/settings  Notifications and voice\n\nFor groups, add your paired bots to a private group with just you. Make one an admin, then send /bind@${client.username} there.`,
+      `直接聊天，或引用原消息继续。\n\n/menu  快捷菜单\n/app  收件箱、工具和应用\n/bots  打开其他助手的私聊\n/status  查看进度、停止任务\n/retry  重试失败的回复\n/model  切换模型和思考强度\n/tasks  管理定时任务\n/files  获取文件\n/search 关键词  搜索本会话\n/history  浏览历史和置顶消息\n/read  同步已读进度\n/unread  标为未读\n/pin  引用消息置顶或取消\n/react  引用消息用表情回应\n/listen  朗读引用的回复\n/settings  通知与语音\n\n多助手群聊\n将已配对助手添加到只有你的私人群里，给其中一个助手管理员权限，然后在群内发送 /bind@${client.username}。`,
+      `Send a message, or quote one to follow up.\n\n/menu  Quick menu\n/app  Inbox, tools and apps\n/bots  Open another bot\n/status  Review or stop active work\n/retry  Retry a failed reply\n/model  Change model or thinking\n/tasks  Manage routines\n/files  Get files\n/search query  Search this chat\n/history  Recent and pinned messages\n/read  Mark delivered messages read\n/unread  Mark unread\n/pin  Reply to pin or unpin\n/react  Reply with a reaction\n/listen  Read the quoted reply aloud\n/settings  Notifications and voice\n\nFor groups, add your paired bots to a private group with just you. Make one an admin, then send /bind@${client.username} there.`,
     ),
     rows: [back(chat)],
   };
@@ -364,41 +363,6 @@ export async function files(chat: Chat, action: Action, edit?: number) {
           : []),
         openButton(chat, t("文件库", "All files"), "files"),
         back(chat),
-      ],
-    },
-    edit,
-  );
-}
-
-export async function history(chat: Chat, action: Action, edit?: number) {
-  const { t, rpc, target } = chat;
-  const pinned = action.command === "pins";
-  const page = pinned ? null : await rpc.threads.messages({ ...target, before: action.page });
-  const pins = pinned ? await rpc.threads.pins(target) : [];
-  const lines = page
-    ? page.messages
-        .map((m) => ({ text: messageSummary(m), role: m.role, id: m.id, seq: m.seq }))
-        .filter((m) => m.text)
-        .slice(-7)
-    : pins.map((p) => ({ text: p.text, role: "bot", id: p.messageId, seq: 0 }));
-  const buttons = lines.map((m) => [
-    button((m.role === "user" ? t("你 · ", "You · ") : "") + m.text.replace(/\s+/g, " "), "chat", {
-      id: m.id,
-    }),
-  ]);
-  const before = lines[0]?.seq ?? page?.olderCursor;
-  return showCard(
-    chat,
-    {
-      text: pinned ? t("置顶消息", "Pinned messages") : t("最近消息", "Recent messages"),
-      rows: [
-        ...buttons,
-        ...(page && before && (page.olderCursor !== null || page.messages.length > lines.length)
-          ? [[button(t("更早的消息", "Earlier messages"), "history", { page: before })]]
-          : []),
-        pinned
-          ? back(chat, "history")
-          : [button(t("置顶消息", "Pinned"), "pins"), button(t("‹ 返回", "‹ Back"), "home")],
       ],
     },
     edit,

@@ -21,6 +21,7 @@ const actionSchema = z.object({
     "history",
     "settings",
     "groups",
+    "linkedGroup",
     "model",
     "thinking",
     "help",
@@ -43,6 +44,7 @@ const actionSchema = z.object({
     "toggle",
     "submit",
     "decline",
+    "declineCall",
     "chooseModel",
     "chooseEffort",
     "listen",
@@ -56,6 +58,9 @@ const actionSchema = z.object({
     "progress",
     "export",
     "chat",
+    "react",
+    "emoji",
+    "attachment",
     "computer",
     "search",
     "question",
@@ -77,7 +82,9 @@ const buttonPayload = z.object({
 export type Action = z.infer<typeof actionSchema>;
 export type Command = Action["command"];
 const isOneTimeAction = (a: Action) =>
-  ["confirmBind", "createGroup", "confirmUnbind", "correct", "skipEdit"].includes(a.command);
+  ["confirmBind", "createGroup", "confirmUnbind", "correct", "skipEdit", "emoji"].includes(
+    a.command,
+  );
 export type Button = TelegramButton & { action?: Action; privateTarget?: string };
 export type Card = {
   text: string;

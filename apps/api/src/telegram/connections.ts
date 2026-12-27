@@ -358,9 +358,14 @@ export function telegramClientRoutes({ deps, authed }: RouterContext) {
                 data: { language, voice, muted, detailed },
               });
             } else if (action.kind === "unlinkGroup") {
-              await prisma.telegramRoute.deleteMany({
-                where: { clientIds: { has: clientId }, groupId: action.groupId },
+              const removed = await prisma.telegramRoute.deleteMany({
+                where: {
+                  id: action.routeId,
+                  clientIds: { has: clientId },
+                  groupId: action.groupId,
+                },
               });
+              if (!removed.count && action.routeId) throw stale();
             } else if (action.kind === "profile") {
               try {
                 await syncProfile(await clientApi(deps, client, signal), bot);

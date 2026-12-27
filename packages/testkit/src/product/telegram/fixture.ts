@@ -27,7 +27,7 @@ export const dm = (text: string, id: number, from = owner) => ({
     : {}),
 });
 
-export const room = { id: -210, type: "supergroup", title: "Team" };
+export const room = { id: -1_000_000_000_210, type: "supergroup", title: "Team" };
 export const wait = { timeout: 10_000, interval: 50 };
 export const tokenFor = (id: number) => `${id}:${"fake".repeat(9)}`;
 export class FakeTelegram {
@@ -183,6 +183,7 @@ export function telegramFixture() {
       extraAuthOrigins: ["http://127.0.0.1:5173"],
       agentRuntime: "scripted",
       sandboxProvider: "fake",
+      phoneCallsEnabled: true,
       wakeupDriver: "memory",
       dataDir,
       telegramFetch: (url, opts) =>

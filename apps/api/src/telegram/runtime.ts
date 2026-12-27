@@ -9,21 +9,28 @@ import {
   withLease,
 } from "@rakazo/db";
 import { bestEffort, getLogger } from "@rakazo/logging";
-import type { Connection } from "./connections.js";
+import type { Connection, Route } from "./connections.js";
 import { CLIENT_CHANGES, clientApi, settingsChanged } from "./connections.js";
 import type { Receiver, Server } from "./session.js";
 
 type Running = { revision: string; stop: AbortController };
+type RunningClient = {
+  client: Connection;
+  routes: Route[];
+  stop: AbortController;
+  changed?: () => void;
+};
+
+// Aborted work may still be releasing its lease or unwinding a stream when shutdown begins.
+function track(tasks: Set<Promise<void>>, task: Promise<void>, signal: AbortSignal) {
+  const done = bestEffort("Telegram client", task, signal).finally(() => tasks.delete(done));
+  tasks.add(done);
+}
 
 export async function startTelegramClients(server: Server, shutdown: AbortSignal) {
   const { deps } = server;
-  const active = new Map<string, Running & { client: Connection }>();
-  // A replaced receiver may still be releasing its database lease when shutdown begins.
+  const active = new Map<string, RunningClient>();
   const running = new Set<Promise<void>>();
-  const track = (task: Promise<void>, signal: AbortSignal) => {
-    const done = bestEffort("Telegram client", task, signal).finally(() => running.delete(done));
-    running.add(done);
-  };
   const rosters = new Map<string, Running>();
   let reloading: Promise<void> | undefined;
   let dirty = false;
@@ -39,7 +46,7 @@ export async function startTelegramClients(server: Server, shutdown: AbortSignal
             space: { select: { deletingAt: true, pausedAt: true } },
           },
         },
-        routes: { orderBy: { id: "asc" }, select: { id: true, paused: true } },
+        routes: true,
       },
     });
     if (shutdown.aborted) return;
@@ -65,7 +72,7 @@ export async function startTelegramClients(server: Server, shutdown: AbortSignal
         watcher?.stop.abort();
         const stop = new AbortController();
         const signal = AbortSignal.any([stop.signal, shutdown]);
-        track(watchRoster(deps.realtime, userId, spaceIds, changed, signal), signal);
+        track(running, watchRoster(deps.realtime, userId, spaceIds, changed, signal), signal);
         rosters.set(userId, { revision, stop });
       }
     const memberships = known.length
@@ -110,24 +117,21 @@ export async function startTelegramClients(server: Server, shutdown: AbortSignal
     }
     for (const row of clients) {
       const { routes, bot: _bot, user: _user, ...client } = row;
-      const revision = JSON.stringify([
-        client.username,
-        client.ownerId,
-        client.language,
-        routes.map((r) => [r.id, r.paused]),
-      ]);
       const previous = active.get(client.id);
-      if (previous?.revision === revision) {
-        // Preferences are read at presentation time. Keep the lease, offset and live drafts.
-        const { detailed, muted, voice } = client;
-        Object.assign(previous.client, { detailed, muted, voice });
+      if (previous && previous.client.ownerId === client.ownerId) {
+        // Do not interrupt a private reply or the action that connected a group.
+        const { detailed, muted, voice, language, username } = client;
+        Object.assign(previous.client, { detailed, muted, voice, language, username });
+        previous.routes = routes;
+        previous.changed?.();
         continue;
       }
       previous?.stop.abort();
       const stop = new AbortController();
       const signal = AbortSignal.any([stop.signal, shutdown]);
-      track(runClient(server, client, signal), signal);
-      active.set(client.id, { revision, stop, client });
+      const entry = { client, routes, stop };
+      active.set(client.id, entry);
+      track(running, runClient(server, entry, signal), signal);
     }
   };
   const reload = () => {
@@ -183,7 +187,8 @@ async function watchRoster(
   }
 }
 
-async function runClient(server: Server, client: Connection, signal: AbortSignal) {
+async function runClient(server: Server, entry: RunningClient, signal: AbortSignal) {
+  const { client } = entry;
   const { prisma } = server.deps;
   let attempts = 0;
   while (!signal.aborted) {
@@ -223,21 +228,48 @@ async function runClient(server: Server, client: Connection, signal: AbortSignal
           const { receiveUpdates, configureBot } = await import("./inbound.js");
           const { follow } = await import("./outbound.js");
           attempts = 0;
+          const observed = entry.routes;
           const current = await prisma.telegramClient.findUnique({
             where: { id: client.id, ownerId: client.ownerId },
             include: { routes: true },
           });
-          if (!current) return;
+          if (!current || stop.aborted) return;
           client.offset = current.offset;
-          const watchers = current.routes
-            .filter((r) => !r.paused)
-            .map((route) => follow(receiver, route));
-          const setup = client.ownerId ? configureBot(receiver) : undefined;
+          // The last lease holder may have committed a later cursor. A concurrent
+          // roster event wins over this read if the desired routes changed during it.
+          if (entry.routes === observed) entry.routes = current.routes;
+          const watchers = new Map<string, AbortController>();
+          const pending = new Set<Promise<void>>();
+          let language: string | undefined;
+          let setup = Promise.resolve();
+          entry.changed = () => {
+            if (stop.aborted) return;
+            const routes = entry.routes.filter((r) => !r.paused);
+            for (const [id, controller] of watchers) {
+              if (!routes.some((r) => r.id === id)) {
+                controller.abort();
+                watchers.delete(id);
+              }
+            }
+            for (const route of routes) {
+              if (watchers.has(route.id)) continue;
+              const controller = new AbortController();
+              watchers.set(route.id, controller);
+              const signal = AbortSignal.any([stop, controller.signal]);
+              track(pending, follow({ ...receiver, signal }, route), signal);
+            }
+            if (client.ownerId && client.language !== language) {
+              language = client.language;
+              setup = setup.then(() => configureBot(receiver));
+            }
+          };
           try {
+            entry.changed();
             await poll(receiver, receiveUpdates);
           } finally {
+            entry.changed = undefined;
             closed.abort();
-            await Promise.allSettled([setup, ...watchers]);
+            await Promise.allSettled([setup, ...pending]);
           }
         },
       );

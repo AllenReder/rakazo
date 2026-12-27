@@ -2,7 +2,6 @@ import type { ClientUpdate, TelegramMessage } from "@rakazo/adapters/telegram-cl
 import { TelegramRequestError, telegramText } from "@rakazo/adapters/telegram-client";
 import {
   ATTACHMENT_MAX_COUNT,
-  MessageReactionSchema,
   SEARCH_QUERY_MAX_LENGTH,
   truncateReplyQuote,
 } from "@rakazo/contracts";
@@ -29,6 +28,7 @@ import { groupChat } from "./group-roster.js";
 import { groupAllowed, groupMentions, offerGroups, pauseGroup, privateChat } from "./groups.js";
 import { fileUnavailable, importMedia, mediaIn } from "./media.js";
 import { home, visibleWork } from "./menus.js";
+import { asReaction, pickReaction, reactTo } from "./reactions.js";
 import { issue } from "./runtime.js";
 import type { Chat, Receiver } from "./session.js";
 import { compact, isPrivateOwner, label, openChat } from "./session.js";
@@ -163,11 +163,12 @@ async function incomingMessage(chat: Chat, messages: TelegramMessage[]) {
     if (command.name === "start" || command.name === "menu") return startLink(chat, command.args);
     if (command.name === "read" || command.name === "unread")
       return perform(chat, { command: command.name, id: reply }, nonce);
-    if (command.name === "pin" || command.name === "listen") {
+    if (command.name === "pin" || command.name === "listen" || command.name === "react") {
       if (!reply)
         return showCard(chat, {
           text: t("请引用需要操作的消息。", "Reply to the message you want to use."),
         });
+      if (command.name === "react" && replyId) return pickReaction(chat, reply, replyId);
       return perform(chat, { command: command.name, id: reply }, nonce);
     }
     if (
@@ -211,6 +212,8 @@ async function incomingMessage(chat: Chat, messages: TelegramMessage[]) {
   }
   const captions = messages.map(telegramText).filter(Boolean);
   if (reply && !mediaIn(message) && message.text) {
+    const emoji = !message.quote && asReaction(message.text);
+    if (emoji) return reactTo(chat, reply, emoji, nonce, message.message_id);
     await remember(chat, `in:${nonce}`, message.message_id);
     if (await replyToQuestion(chat, reply, message.text, nonce)) return;
   }
@@ -372,18 +375,16 @@ export async function receiveUpdates(receiver: Receiver, batch: ClientUpdate[]) 
           !reaction.old_reaction.some((old) => old.type === "emoji" && old.emoji === r.emoji),
       );
       const emoji = added?.type === "emoji" ? added.emoji : undefined;
-      const parsed = MessageReactionSchema.safeParse(emoji === "❤" ? "❤️" : emoji);
+      const parsed = asReaction(emoji);
       const messageId = await linkedMessage(chat, reaction.message_id);
-      if (parsed.success && messageId) {
-        const clientNonce = `telegram-reaction-${client.id}-${first.update_id}`;
-        await remember(chat, `reaction:${clientNonce}`, reaction.message_id);
-        await chat.rpc.threads.react({
-          ...chat.target,
+      if (parsed && messageId)
+        await reactTo(
+          chat,
           messageId,
-          reaction: parsed.data,
-          clientNonce,
-        });
-      }
+          parsed,
+          `native-${client.id}-${first.update_id}`,
+          reaction.message_id,
+        );
       return;
     }
     if (!message || (!isPrivateOwner(client, message) && !groupChat(source))) return;

@@ -373,6 +373,53 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("personal Telegram client", () => 
       wait,
     );
     expect(here(second).some((r) => r.text?.includes("team update"))).toBe(false);
+    const from = telegram.requests.length;
+    telegram.add({ message: say("/menu", 23) });
+    second.add({ message: say("/menu", 23) });
+    telegram.add({ message: dm("/groups", 24) });
+    const groups = await vi.waitFor(() => {
+      const card = telegram.requests
+        .slice(from)
+        .find(
+          (r) =>
+            r.chat_id === String(owner) &&
+            r.reply_markup?.inline_keyboard.flat().some((b) => b.text === group.name),
+        );
+      expect(card).toBeDefined();
+      return card!;
+    }, wait);
+    const roomMenu = telegram.requests
+      .slice(from)
+      .find((r) => r.chat_id === String(room.id) && r.reply_markup?.inline_keyboard.length);
+    expect(roomMenu?.reply_markup?.inline_keyboard.flat().some((b) => b.callback_data)).toBe(true);
+    expect(roomMenu?.reply_markup?.inline_keyboard.flat().some((b) => b.web_app)).toBe(false);
+    const pick = groups.reply_markup!.inline_keyboard.flat().find((b) => b.text === group.name)!;
+    telegram.add({
+      callback_query: {
+        id: "open-bound-group",
+        from: user(owner),
+        data: pick.callback_data,
+        message: dm("groups", groups.message_id),
+      },
+    });
+    await vi.waitFor(() => {
+      const keys = telegram.requests
+        .findLast((r) => r.method === "editMessageText" && r.message_id === groups.message_id)
+        ?.reply_markup?.inline_keyboard.flat();
+      expect(keys?.some((b) => b.url?.startsWith("https://t.me/c/210/"))).toBe(true);
+      expect(
+        keys?.some(
+          (b) =>
+            b.web_app && new URL(b.web_app.url).searchParams.get("open") === `group:${group.id}`,
+        ),
+      ).toBe(true);
+    }, wait);
+    expect(telegram.requests.filter((r) => r.method === "setChatMenuButton")).toHaveLength(1);
+    expect(
+      (await thread()).messages.some((m) =>
+        m.blocks.some((b) => b.kind === "text" && b.text === "/menu"),
+      ),
+    ).toBe(false);
     const routine = await rpc("routines/create", {
       botId,
       name: "Team digest",
@@ -496,6 +543,8 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("personal Telegram client", () => 
     expect(added[0]?.members.map((m) => m.botId).sort()).toEqual([botId, partnerBot.id].sort());
     await accept(next, "double-click");
     expect(await groups()).toHaveLength(1);
+    const groupId = added[0]!.id;
+    const old = await asSystem(app.prisma).telegramRoute.findUniqueOrThrow({ where: { groupId } });
     telegram.admin = identity + 1;
     telegram.add({ my_chat_member: { chat: room } });
     await vi.waitFor(
@@ -503,6 +552,23 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("personal Telegram client", () => 
         expect((await rpc("telegramClient/get", { botId }))?.groups[0]?.paused).toBe(true),
       wait,
     );
+    telegram.admin = identity;
+    await accept(await pending(58), "resume");
+    const fresh = await asSystem(app.prisma).telegramRoute.findUniqueOrThrow({
+      where: { groupId },
+    });
+    expect(fresh.id).not.toBe(old.id);
+    expect(fresh.paused).toBe(false);
+    expect(
+      (
+        await post("telegramClient/update", {
+          botId,
+          clientId: first.clientId,
+          action: { kind: "unlinkGroup", groupId, routeId: old.id },
+        })
+      ).status,
+    ).toBe(409);
+    expect((await rpc("telegramClient/get", { botId }))?.groups[0]?.paused).toBe(false);
     for (const { botId, clientId } of [partner, first])
       await rpc("telegramClient/update", { botId, clientId, action: { kind: "disconnect" } });
   }, 40_000);

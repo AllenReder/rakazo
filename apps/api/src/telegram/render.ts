@@ -1,7 +1,7 @@
 import { TelegramRequestError, telegramParts } from "@rakazo/adapters/telegram-client";
 import type { MessageBlock, ThreadMessage } from "@rakazo/contracts";
 import { NO_RESPONSE } from "@rakazo/contracts";
-import { isApprovalAskBlock, isSecretAskBlock, speakable } from "@rakazo/core";
+import { callIsRinging, isApprovalAskBlock, isSecretAskBlock, speakable } from "@rakazo/core";
 import { bestEffort } from "@rakazo/logging";
 import type { Button, Card } from "./cards.js";
 import { button, deliverCard, openButton, receipt, remember } from "./cards.js";
@@ -254,14 +254,34 @@ function blockCard(chat: Chat, message: ThreadMessage, block: MessageBlock): Car
         text: block.text || t("需要接管电脑", "Take control of the computer"),
         rows: rows(t("打开电脑", "Open computer"), "computer"),
       };
-    case "call_request":
+    case "call_request": {
+      if (chat.route.groupId) return null;
+      const state = block.status === "ringing" && !callIsRinging(block) ? "missed" : block.status;
+      const title = {
+        ringing: t("来电", "Incoming call"),
+        answered: t("已接听", "Answered"),
+        declined: t("已拒接", "Declined"),
+        missed: t("未接来电", "Missed call"),
+      }[state];
       return {
-        text:
-          block.status === "ringing"
-            ? block.reason || t("来电", "Incoming call")
-            : t("通话已处理", "Call handled"),
-        rows: block.status === "ringing" ? rows(t("接听", "Answer"), "call") : [],
+        text: [title, block.reason].filter(Boolean).join("\n\n"),
+        rows:
+          state === "ringing" && chat.deps.env.phoneCallsEnabled
+            ? [
+                [
+                  ...openButton(chat, t("打开接听", "Open to answer"), "call"),
+                  button(
+                    t("拒接", "Decline"),
+                    "declineCall",
+                    { id: message.id, value: block.callId },
+                    "danger",
+                  ),
+                ],
+              ]
+            : [],
+        silent: state !== "ringing",
       };
+    }
     case "voice_call":
       return { text: block.title, rows: details() };
     case "phone_call":
