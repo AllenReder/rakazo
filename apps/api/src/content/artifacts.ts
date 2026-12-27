@@ -16,7 +16,6 @@ import {
 import {
   AttachmentValidationError,
   attachmentStoredName,
-  ClientError,
   decodeAttachmentBase64,
   inferAttachmentMimeType,
   messageBlockForArtifact,
@@ -50,6 +49,12 @@ import {
   sideUpload,
   uploadMember,
 } from "./artifact-audience.js";
+
+import {
+  ArtifactListCursorError,
+  decodeArtifactListCursor,
+  encodeArtifactListCursor,
+} from "./artifact-list-cursor.js";
 
 function resolveOwnedAttachmentMimeType(name: string, mimeType: string): string {
   const inferredType = inferAttachmentMimeType(name, mimeType);
@@ -579,84 +584,29 @@ type ListSpaceRow = {
   versionCount: bigint | number;
 };
 
-export class ArtifactListCursorError extends ClientError {
-  constructor() {
-    super("BAD_REQUEST", "Invalid artifact cursor");
-    this.name = "ArtifactListCursorError";
-  }
-}
-
-type ArtifactListCursor = {
-  createdAt: string;
-  id: string;
-  botId: string | null;
-  madeByBots: boolean;
-  // Freezes the version set for this page sequence.
-  asOf: string;
-};
-
-const ARTIFACT_LIST_CURSOR_PREFIX = "v1.";
-
-function encodeArtifactListCursor(cursor: ArtifactListCursor): string {
-  return (
-    ARTIFACT_LIST_CURSOR_PREFIX + Buffer.from(JSON.stringify(cursor), "utf8").toString("base64url")
-  );
-}
-
-function decodeArtifactListCursor(value: string): ArtifactListCursor {
-  if (!value.startsWith(ARTIFACT_LIST_CURSOR_PREFIX)) throw new ArtifactListCursorError();
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(
-      Buffer.from(value.slice(ARTIFACT_LIST_CURSOR_PREFIX.length), "base64url").toString("utf8"),
-    );
-  } catch {
-    throw new ArtifactListCursorError();
-  }
-  if (typeof parsed !== "object" || parsed === null) throw new ArtifactListCursorError();
-  const record = parsed as Record<string, unknown>;
-  if (
-    typeof record.createdAt !== "string" ||
-    typeof record.id !== "string" ||
-    !record.id ||
-    record.id.includes("\u0000") ||
-    typeof record.asOf !== "string"
-  ) {
-    throw new ArtifactListCursorError();
-  }
-  const botId = cursorBotId(record.botId);
-  const madeByBots = record.madeByBots ?? false;
-  if (typeof madeByBots !== "boolean") throw new ArtifactListCursorError();
-  const createdAt = new Date(record.createdAt);
-  const asOf = new Date(record.asOf);
-  if (Number.isNaN(createdAt.getTime()) || Number.isNaN(asOf.getTime())) {
-    throw new ArtifactListCursorError();
-  }
-  return {
-    createdAt: createdAt.toISOString(),
-    id: record.id,
-    botId,
-    madeByBots,
-    asOf: asOf.toISOString(),
-  };
-}
-
-function cursorBotId(value: unknown): string | null {
-  if (value === null || (typeof value === "string" && !value.includes("\u0000"))) return value;
-  throw new ArtifactListCursorError();
-}
-
 export async function listSpaceArtifacts(
   deps: {
     prisma: Pick<PrismaClient, "artifact" | "$queryRaw"> &
       Partial<Pick<PrismaClient, "spaceMember">>;
   },
   actor: Actor,
-  input: { botId?: string; madeByBots?: boolean; cursor?: string; limit?: number },
+  input: {
+    botId?: string;
+    groupId?: string | null;
+    madeByBots?: boolean;
+    cursor?: string;
+    limit?: number;
+  },
 ) {
   const take = Math.min(Math.max(input.limit ?? 30, 1), 60);
   const scopeBotId = input.botId ?? null;
   const botFilter = scopeBotId ? Prisma.sql`AND "botId" = ${scopeBotId}` : Prisma.empty;
+  const groupFilter =
+    input.groupId === undefined
+      ? Prisma.empty
+      : input.groupId === null
+        ? Prisma.sql`AND "groupId" IS NULL`
+        : Prisma.sql`AND "groupId" = ${input.groupId}`;
   const madeByBots = input.madeByBots ?? false;
   const madeByBotsFilter = madeByBots
     ? Prisma.sql`AND (latest."runId" IS NOT NULL OR latest."meetingSessionId" IS NOT NULL)`
@@ -667,7 +617,11 @@ export async function listSpaceArtifacts(
   if (input.cursor) {
     // Position is stored on the cursor so a deleted row cannot replay the first page.
     const cursor = decodeArtifactListCursor(input.cursor);
-    if (cursor.botId !== scopeBotId || cursor.madeByBots !== madeByBots)
+    if (
+      cursor.botId !== scopeBotId ||
+      cursor.groupId !== input.groupId ||
+      cursor.madeByBots !== madeByBots
+    )
       throw new ArtifactListCursorError();
     asOf = new Date(cursor.asOf);
     cursorFilter = Prisma.sql`AND (latest."createdAt", latest.id) < (${new Date(cursor.createdAt)}, ${cursor.id})`;
@@ -678,7 +632,7 @@ export async function listSpaceArtifacts(
   const rows = await deps.prisma.$queryRaw<ListSpaceRow[]>(Prisma.sql`
     WITH scoped AS (
       SELECT * FROM "artifacts"
-      WHERE "spaceId" = ${actor.spaceId} ${botFilter}
+      WHERE "spaceId" = ${actor.spaceId} ${botFilter} ${groupFilter}
         AND ("memberUserId" IS NULL OR "memberUserId" = ${actor.userId})
         ${botVisibilityFilter}
         AND "createdAt" <= ${asOf} AND "mimeType" NOT IN (${Prisma.join(HIDDEN_ARTIFACT_MIME_TYPES)})
@@ -730,6 +684,7 @@ export async function listSpaceArtifacts(
             createdAt: last.createdAt.toISOString(),
             id: last.id,
             botId: scopeBotId,
+            groupId: input.groupId,
             madeByBots,
             asOf: asOf.toISOString(),
           })

@@ -91,6 +91,8 @@ export const artifactsRpc = {
       .input(
         z.object({
           botId: Id.optional(),
+          /** One group, or null to exclude groups from the bot file list. */
+          groupId: Id.nullable().optional(),
           /** Only files bots attached, leaving out uploads. */
           madeByBots: z.boolean().optional(),
           cursor: z.string().optional(),
