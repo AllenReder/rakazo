@@ -189,6 +189,7 @@ docker compose --env-file .env -f infra/compose/docker-compose.yml \
 - [受限网络与镜像下载](./self-host-restricted-network.md)
 - [无影云电脑](../wuying-computers.zh-CN.md)
 - [配置](./self-host-configuration.md)、[密钥清单](./self-host-secrets.md)、[账号与登录](./self-host-accounts.md)（含[设置团队](./self-host-accounts.md#设置团队)）、[工具集成](./self-host-integrations.md)
+- [个人版 Telegram 客户端](./telegram-client.md)支持一对一私聊、私人群和 Mini App。
 - [存储与加密](../self-host-storage.md)、[日志与监控](../self-host-observability.md)、[客户端](../self-host-clients.md)（英文）
 
 ## 管理命令

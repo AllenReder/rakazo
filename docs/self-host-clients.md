@@ -3,6 +3,13 @@
 Connect the mobile and desktop apps to your server and control push, client updates and what the
 web app may load.
 
+## Telegram on the personal branch
+
+Open the bot’s settings and select **Telegram** to pair its own Telegram bot. Each paired bot
+uses the same conversation as the web and desktop apps. A trusted HTTPS origin enables the
+Mini App. Private chat works with outbound Bot API access alone. Keep the token separate from
+the existing deployment messaging integration. See the [setup and deployment guide in Chinese](./zh-CN/telegram-client.md).
+
 ## Connect mobile clients
 
 The iOS and Android app can also point at a self-hosted origin at runtime. On the sign-in screen, tap **Use a custom server** and enter the same HTTPS origin as `WEB_ORIGIN` (for example `https://app.example.com`). Store builds still default to `EXPO_PUBLIC_API_URL`; the in-app setting is an override for people running their own API. Changing the server signs the device out of any previous session.
