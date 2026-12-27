@@ -1,9 +1,10 @@
+import "./telegram/startup";
 import "./zod-config";
 import "./monitoring-bootstrap";
 import { rememberSignupAttribution } from "@rakazo/core/signup-attribution";
 import { BotAvatarActivityProvider, Toaster, TooltipProvider } from "@rakazo/ui-web";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { StrictMode, useEffect, useLayoutEffect, useRef } from "react";
+import { lazy, StrictMode, Suspense, useEffect, useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, useLocation } from "react-router-dom";
 import { App } from "./App";
@@ -27,7 +28,11 @@ import "./styles.css";
 markOnce("rk:renderer:module-evaluated");
 installPreloadRecovery(window, undefined, voiceWorkInProgress);
 clientUpdates().install();
-registerServiceWorker();
+const launching = window.location.pathname === "/telegram";
+const TelegramLaunch = lazy(() => import("./telegram/TelegramLaunch"));
+if ("TelegramWebviewProxy" in window) {
+  void import("./telegram/bridge").then(({ telegramBridge }) => telegramBridge());
+} else if (!launching) registerServiceWorker();
 lockStandaloneZoom();
 applyUiDirection(resolveUiLocale());
 applyUiAppearance();
@@ -84,7 +89,13 @@ createRoot(document.getElementById("root")!, { onCaughtError: reportCaughtReactE
             {/* Wait for a pause, so passing over icons does not flash their labels. */}
             <TooltipProvider delay={500}>
               <BotAvatarActivityProvider source={webLogoAvatarActivity}>
-                <App />
+                {launching ? (
+                  <Suspense fallback={null}>
+                    <TelegramLaunch />
+                  </Suspense>
+                ) : (
+                  <App />
+                )}
               </BotAvatarActivityProvider>
             </TooltipProvider>
             <Toaster />

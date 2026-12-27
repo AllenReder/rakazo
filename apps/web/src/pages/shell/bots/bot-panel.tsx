@@ -42,6 +42,7 @@ import { lazyComponent } from "../../../lib/platform/preload-recovery";
 import { useSpaceQueries } from "../../../lib/query/query";
 import { errorText } from "../../../lib/query/user-error";
 import { useMemberLimits } from "../../../lib/spaces/space-policy";
+import { TelegramSettingsRow } from "../../../telegram/TelegramSettingsRow";
 import { ROUTINE_PREVIEW_COUNT, RoutineList } from "../../routines/RoutineList";
 import { PanelHeader } from "../panel-header";
 import { AvatarStudioPopover } from "./avatar-studio-popover";
@@ -906,6 +907,7 @@ export function BotSettings({
                   }}
                 />
               ) : null}
+              {me && bot.ownerId === me.userId && <TelegramSettingsRow botId={bot.id} />}
             </SettingsCard>
             <PermissionsGroup
               ids={ids}

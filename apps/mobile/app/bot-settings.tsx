@@ -36,6 +36,7 @@ import { BotSharing } from "../components/bots/bot-sharing";
 import { useMeetingSpeechSettings } from "../components/bots/meeting-speech-settings";
 import { MemorySuggestions } from "../components/bots/memory-suggestions";
 import { ProfileEditDialog } from "../components/bots/profile-edit-dialog";
+import { TelegramSettings } from "../components/bots/telegram-settings";
 import { useComputerHomeVersionRows } from "../components/computers/computer-home-versions";
 import { useComputerMaintenanceRows } from "../components/computers/computer-maintenance-actions";
 import { glassHeaderOptions } from "../components/native/glass-title";
@@ -676,6 +677,7 @@ function BotSettings() {
                 canEditBotMemory={canEdit}
               />
             ) : null}
+            {botId && bot?.ownerId === me?.userId && <TelegramSettings botId={botId} />}
             <SettingsGroup label={t`Model`} footer={modelMetaError ?? undefined}>
               {lockedModelLabel ? (
                 // The Space runs every bot on this model.

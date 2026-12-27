@@ -451,6 +451,25 @@ export function useComputerControls({
     void openComputerRef.current(botId, takeControl);
   }, []);
 
+  // Deep links can reveal an existing screen. Starting a machine and taking control still require a tap.
+  const requestedScreen = useRef(
+    typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get("view") === "computer",
+  );
+  useEffect(() => {
+    if (
+      !requestedScreen.current ||
+      !active ||
+      computer?.botId !== active.id ||
+      computer.state !== "running" ||
+      !screenUrl ||
+      panel !== "settings"
+    )
+      return;
+    requestedScreen.current = false;
+    onOpenComputer(active.id);
+  }, [active, computer, panel, screenUrl, onOpenComputer]);
+
   async function releaseComputer(reason?: ComputerReleaseReason) {
     const botId = computerBotIdRef.current ?? activeBotId.current;
     if (!botId) return;

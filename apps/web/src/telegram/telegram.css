@@ -1,0 +1,28 @@
+/* Fullscreen on iOS can add Telegram chrome inside the physical safe area. */
+html[data-telegram] #root {
+  height: min(100dvh, var(--tg-height, 100dvh));
+  padding-top: calc(
+    max(env(safe-area-inset-top), var(--tg-safe-top, 0px)) +
+    var(--tg-content-top, 0px)
+  );
+  padding-bottom: calc(
+    max(env(safe-area-inset-bottom), var(--tg-safe-bottom, 0px)) +
+    var(--tg-content-bottom, 0px)
+  );
+  padding-left: calc(
+    max(env(safe-area-inset-left), var(--tg-safe-left, 0px)) +
+    var(--tg-content-left, 0px)
+  );
+  padding-right: calc(
+    max(env(safe-area-inset-right), var(--tg-safe-right, 0px)) +
+    var(--tg-content-right, 0px)
+  );
+}
+html[data-telegram] body {
+  overscroll-behavior: none;
+}
+@media (pointer: coarse) {
+  html[data-telegram] :is(input, textarea, [contenteditable="true"]) {
+    font-size: max(1rem, 16px);
+  }
+}

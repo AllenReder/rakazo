@@ -89,6 +89,10 @@ msgstr "轉錄已暫停"
 msgid "The original chat could not be verified. Your recording is saved here and cannot be sent."
 msgstr "無法確認原始聊天。你的錄音已儲存在這裡，但無法傳送。"
 
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid " (paused)"
+msgstr "（已暫停）"
+
 #: apps/web/src/pages/shell/app-rail.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-roster.tsx
 msgid " (unread)"
@@ -1853,6 +1857,10 @@ msgstr "進階"
 msgid "Advanced..."
 msgstr "進階…"
 
+#: packages/i18n/src/clients/telegram.ts
+msgid "After voice messages"
+msgstr "收到語音訊息時"
+
 #: apps/web/src/pages/space/Calendar.tsx
 msgid "Agenda"
 msgstr "行程"
@@ -2191,6 +2199,10 @@ msgstr "其他網站"
 msgid "Also send replies to {messagingApp}"
 msgstr "同時將回覆傳送到 {messagingApp}"
 
+#: packages/i18n/src/clients/telegram.ts
+msgid "Always"
+msgstr "一律"
+
 #: apps/mobile/app/(settings)/team-conversation.tsx
 #: apps/web/src/pages/settings/ExternalConversationSettings.tsx
 msgid "Always act"
@@ -2308,6 +2320,10 @@ msgstr "另一個機器人會自動加入此日曆的會議。"
 msgid "Answer"
 msgstr "接聽"
 
+#: packages/i18n/src/clients/telegram.ts
+msgid "Another service is receiving this bot’s messages."
+msgstr "其他服務正在接收這個機器人的訊息。"
+
 #: apps/web/src/components/call/IncomingCall.tsx
 msgctxt "incoming call"
 msgid "Answer"
@@ -2358,6 +2374,11 @@ msgstr "任何人皆可檢視。將移除你新增的人員。"
 #: apps/mobile/lib/pages/page-widget.tsx
 msgid "Anyone who can see your Home Screen can see these values and future page updates."
 msgstr "任何能看到你主畫面的人，都能看到這些數值和日後的頁面更新。"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Anyone who finds the Telegram bot can see its name and photo."
+msgstr "任何找到這個 Telegram 機器人的人都能看到它的名稱和大頭貼。"
 
 #: apps/mobile/app/page-share.tsx
 #: apps/web/src/components/pages/SharePopover.tsx
@@ -3136,6 +3157,11 @@ msgstr "機器人範本"
 msgid "Bot to ask"
 msgstr "要詢問的機器人"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Bot token"
+msgstr "機器人權杖"
+
 #: apps/web/src/pages/routines/routine-editor/model-settings.tsx
 msgid "Bot's model"
 msgstr "機器人的模型"
@@ -3838,6 +3864,11 @@ msgstr "檢查"
 msgid "Check again"
 msgstr "再次檢查"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Check connection"
+msgstr "檢查連線"
+
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Check every"
 msgstr "檢查間隔"
@@ -3927,6 +3958,10 @@ msgstr "結帳完成"
 #: apps/web/src/pages/auth/Paywall.tsx
 msgid "Checkout link"
 msgstr "結帳連結"
+
+#: packages/i18n/src/clients/telegram.ts
+msgid "Chinese"
+msgstr "簡體中文"
 
 #: apps/web/src/pages/shell/meetings/meeting-calendar.tsx
 msgid "Choose"
@@ -4852,6 +4887,11 @@ msgstr "正在連線…"
 msgid "Connection"
 msgstr "連線"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Connection checked"
+msgstr "已檢查連線"
+
 #: apps/mobile/app/(settings)/model-settings.tsx
 msgid "Connection not found"
 msgstr "找不到連線"
@@ -5353,6 +5393,11 @@ msgstr "無法連線"
 #: apps/web/src/pages/settings/MemorySettingsOverlay.tsx
 msgid "Could not connect {0}"
 msgstr "無法連線 {0}"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Could not connect Telegram"
+msgstr "無法連線至 Telegram"
 
 #: apps/mobile/app/(settings)/model-connection.tsx
 #: apps/web/src/pages/model-settings/use-model-settings.ts
@@ -6085,6 +6130,10 @@ msgstr "無法開啟訊息"
 #: apps/mobile/app/(settings)/model-connection.tsx
 msgid "Could not open security settings. Try again."
 msgstr "無法開啟安全性設定。請再試一次。"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+msgid "Could not open Telegram"
+msgstr "無法開啟 Telegram"
 
 #: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 msgid "Could not open the bot"
@@ -6859,6 +6908,11 @@ msgstr "無法更新例行任務"
 msgid "Could not update sharing"
 msgstr "無法更新共用設定"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Could not update Telegram"
+msgstr "無法更新 Telegram 設定"
+
 #: apps/mobile/components/thread/thread-cart.ts
 #: apps/web/src/pages/shell/chat/chat-cart.tsx
 msgid "Could not update the cart"
@@ -6867,6 +6921,10 @@ msgstr "無法更新購物車"
 #: apps/web/src/pages/settings/MemorySettingsOverlay.tsx
 msgid "Could not update the default memory scope"
 msgstr "無法更新預設記憶範圍"
+
+#: packages/i18n/src/clients/telegram.ts
+msgid "Could not update the Telegram menu. Check the connection."
+msgstr "無法更新 Telegram 選單，請檢查連線。"
 
 #: apps/mobile/lib/pages/page-widget.tsx
 msgid "Could not update the widget"
@@ -7999,6 +8057,11 @@ msgstr "要中斷日曆連線嗎？"
 msgid "Disconnect Self-hosted"
 msgstr "中斷自架服務的連線"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Disconnect Telegram?"
+msgstr "中斷 Telegram 連線？"
+
 #: apps/web/src/pages/settings/SpaceSettingOverrides.tsx
 msgid "Disconnect this Space's memory provider?"
 msgstr "要中斷此空間的記憶供應商嗎？"
@@ -8509,6 +8572,10 @@ msgstr "今天結束"
 #: apps/web/src/pages/model-settings/providers-section.tsx
 msgid "Ends tomorrow"
 msgstr "明天結束"
+
+#: packages/i18n/src/clients/telegram.ts
+msgid "English"
+msgstr "English"
 
 #: apps/web/src/pages/shell/composer/github-star-prompt.tsx
 msgid "Enjoying Rakazo?"
@@ -9205,6 +9272,11 @@ msgstr "從 GitHub 新增"
 msgid "Full access, nothing to pay"
 msgstr "完整功能，無需付費"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Full activity"
+msgstr "顯示詳細執行過程"
+
 #: apps/mobile/components/vault/vault-item-editor.tsx
 #: apps/mobile/components/vault/vault-item-sheet.tsx
 #: apps/web/src/components/vault/VaultItemDetail.tsx
@@ -9266,6 +9338,11 @@ msgstr "每有一位朋友開始試用，你就能獲得一個月免費。"
 #: apps/web/src/components/models/SubscriptionSignInSteps.tsx
 msgid "Get a new code"
 msgstr "取得新驗證碼"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Get a new link"
+msgstr "取得新連結"
 
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Get a setup link"
@@ -11227,6 +11304,11 @@ msgstr "選單列"
 msgid "Message"
 msgstr "訊息"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Menu language"
+msgstr "選單語言"
+
 #. js-lingui-explicit-id
 #: apps/web/src/lib/platform/browser-notifications.ts
 msgid "Message"
@@ -11839,6 +11921,11 @@ msgstr "新增登入資訊"
 #: apps/web/src/pages/shell/chat/chat-context.tsx
 msgid "New messages"
 msgstr "新訊息"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "New messages will stop syncing. Existing chats will stay."
+msgstr "將停止同步新訊息，並保留現有的聊天記錄。"
 
 #: apps/mobile/app/(settings)/ai-data-sharing.tsx
 msgid "New mobile actions won't send data to these services. Runs already in progress and routines keep going until you stop them."
@@ -12681,6 +12768,10 @@ msgstr "{day} 日 {time}"
 msgid "On hold · {clock}"
 msgstr "保留中 · {clock}"
 
+#: packages/i18n/src/clients/telegram.ts
+msgid "On request"
+msgstr "僅在點選朗讀時"
+
 #: packages/i18n/src/cron.ts
 msgid "on the 1st at {time}"
 msgstr "1 日 {time}"
@@ -12744,6 +12835,11 @@ msgstr "僅限我"
 #: apps/mobile/app/(settings)/organization/integrations.tsx
 msgid "Only owners and admins can view integrations."
 msgstr "只有擁有者和管理員可以檢視整合。"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Only pair if this code matches your private Telegram chat."
+msgstr "請先核對 Telegram 私訊中的確認碼，相符後再配對。"
 
 #: apps/mobile/components/thread/routine-event-row.tsx
 #: apps/web/src/pages/shell/chat/routine-event-row.tsx
@@ -12965,6 +13061,11 @@ msgstr "開啟系統設定"
 #: apps/web/src/pages/space/Board.tsx
 msgid "Open tasks"
 msgstr "未完成任務"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Open Telegram"
+msgstr "開啟 Telegram"
 
 #: packages/i18n/src/products/cart-checkout.ts
 msgid "Open the chat composer before checking out."
@@ -13305,6 +13406,11 @@ msgstr "配對"
 #: apps/web/src/components/computers/PhonePairingSettings.tsx
 msgid "Pair a phone"
 msgstr "配對手機"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Pair my account"
+msgstr "配對我的帳號"
 
 #: apps/web/src/components/computers/PhonePairingSettings.tsx
 #: apps/web/src/pages/settings/settings-nav.ts
@@ -13779,6 +13885,11 @@ msgstr "正在準備文字紀錄…"
 #: apps/web/src/pages/settings/PointShortcut.tsx
 msgid "Press keys…"
 msgstr "請按下按鍵…"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Press Start in Telegram, then come back to check the code. The link expires in five minutes."
+msgstr "在 Telegram 點選「開始」，再回來核對確認碼。連結在 5 分鐘內有效。"
 
 #: apps/web/src/pages/settings/PointShortcut.tsx
 msgid "Press the new shortcut, or Esc to cancel"
@@ -14756,6 +14867,10 @@ msgstr "於 {day} 續訂"
 msgid "Reopen"
 msgstr "重新開啟"
 
+#: apps/web/src/telegram/TelegramLaunch.tsx
+msgid "Reopen Rakazo from your paired Telegram bot"
+msgstr "請從已配對的 Telegram 機器人重新開啟 Rakazo"
+
 #: apps/mobile/lib/pages/page-widget.tsx
 msgid "Reopen the page and try again."
 msgstr "請重新開啟頁面後再試一次。"
@@ -14814,6 +14929,11 @@ msgstr "要將 {0} 的內容取代為「{1}」嗎？"
 msgid "Replace the default model?"
 msgstr "要取代預設模型嗎？"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Replace token"
+msgstr "更換權杖"
+
 #. placeholder {0}: block.replaces.origin
 #. placeholder {0}: initial.replacedSite
 #: apps/web/src/components/messages/SecretAskCard.tsx
@@ -14825,6 +14945,11 @@ msgstr "取代 {0} 已儲存的登入資訊"
 #: apps/mobile/components/thread/ask-block.tsx
 msgid "Replaces the login saved for {site}"
 msgstr "取代為 {site} 儲存的登入資訊"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Replacing the token disconnects this bot and its groups. Pair again to resume."
+msgstr "更換權杖會中斷機器人及其群組的連線，請重新配對。"
 
 #: apps/web/src/components/messages/CodeModeActivity.tsx
 msgid "Replay"
@@ -16763,6 +16888,11 @@ msgstr "簽署密鑰"
 msgid "Silence notifications"
 msgstr "靜音通知"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Silent notifications"
+msgstr "靜音通知"
+
 #: apps/mobile/components/vault/credential-provider-sheets.tsx
 #: apps/mobile/components/vault/vault-item-editor.tsx
 #: apps/mobile/components/vault/vault-item-sheet.tsx
@@ -17497,6 +17627,11 @@ msgstr "正在切換…"
 msgid "Sync failed"
 msgstr "同步失敗"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Sync name and photo"
+msgstr "同步名稱和大頭貼"
+
 #: apps/web/src/pages/settings/SpaceBrowserSyncSetting.tsx
 msgid "Synced sessions"
 msgstr "已同步的工作階段"
@@ -17586,6 +17721,15 @@ msgstr "團隊電腦"
 #: apps/mobile/components/cards/run-error-sheet.tsx
 msgid "Technical details"
 msgstr "技術詳細資訊"
+
+#: packages/i18n/src/clients/telegram.ts
+msgid "Telegram is unreachable. Reconnecting…"
+msgstr "無法連線至 Telegram，正在重新連線…"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Telegram profile updated"
+msgstr "已更新 Telegram 機器人資料"
 
 #: apps/web/src/components/computers/ComputerProviderSettings.tsx
 msgid "Template"
@@ -17704,6 +17848,10 @@ msgstr "通話因聲音中斷而結束。"
 #: apps/web/src/components/phone-calls/PhoneCallCard.tsx
 msgid "The caller needs:"
 msgstr "撥打方需要："
+
+#: packages/i18n/src/clients/telegram.ts
+msgid "The chat changed. Pair this bot again."
+msgstr "對話已變更，請重新配對這個機器人。"
 
 #: apps/web/src/components/computers/ComputerHomeVersions.tsx
 msgid "The computer gets the files from the chosen time when it next starts. Its current files stay restorable."
@@ -18475,6 +18623,10 @@ msgstr "今天"
 msgid "Toggle sidebar"
 msgstr "顯示或隱藏側邊欄"
 
+#: packages/i18n/src/clients/telegram.ts
+msgid "Token expired. Replace it with a new token from BotFather."
+msgstr "權杖已失效，請從 BotFather 取得新權杖。"
+
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
 msgid "Tokens"
 msgstr "Token"
@@ -18823,6 +18975,10 @@ msgstr "無法使用"
 msgid "Unavailable organization model"
 msgstr "無法使用的組織模型"
 
+#: packages/i18n/src/clients/telegram.ts
+msgid "Unblock the bot in Telegram, then check the connection."
+msgstr "請先在 Telegram 解除封鎖這個機器人，再檢查連線。"
+
 #: apps/mobile/components/cards/change-undo.tsx
 #: apps/mobile/components/media/image-markup.tsx
 #: apps/web/src/components/messages/AskCard.tsx
@@ -18848,6 +19004,13 @@ msgstr "單位"
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
 msgid "Unlink"
 msgstr "取消關聯"
+
+#. placeholder {0}: action.name
+#. placeholder {0}: ask.name
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Unlink {0}?"
+msgstr "解除與「{0}」的連結？"
 
 #: apps/mobile/app/(settings)/account.tsx
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
@@ -19016,6 +19179,11 @@ msgstr "需要更新"
 #: apps/web/src/pages/auth/ServerUpdateSection.tsx
 msgid "Update server"
 msgstr "更新伺服器"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Update the public Telegram name and photo?"
+msgstr "更新 Telegram 公開名稱和大頭貼？"
 
 #: apps/mobile/app/(settings)/vault.tsx
 #: apps/mobile/lib/api/api.ts
@@ -19232,6 +19400,10 @@ msgstr "輸入密碼時，請使用受保護的輸入。"
 #: apps/web/src/components/billing/ModelCredits.tsx
 msgid "Use Rakazo credits"
 msgstr "使用 Rakazo 額度"
+
+#: apps/web/src/telegram/TelegramLaunch.tsx
+msgid "Use regular sign-in"
+msgstr "使用一般登入方式"
 
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
 msgid "Use Sessions"
@@ -19518,6 +19690,11 @@ msgstr "語音 ID"
 msgid "Voice provider"
 msgstr "語音供應商"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Voice replies"
+msgstr "語音回覆"
+
 #: apps/web/src/lib/calls/tts.ts
 msgid "Voice request timed out."
 msgstr "語音請求逾時。"
@@ -19553,6 +19730,10 @@ msgstr "正在等待 Chrome 配對。請將連線碼貼到 Chrome 擴充功能�
 #: packages/i18n/src/meeting.ts
 msgid "Waiting for microphone audio…"
 msgstr "正在等待麥克風音訊…"
+
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Waiting for pairing"
+msgstr "等待配對"
 
 #: apps/mobile/components/thread/ask-block.tsx
 msgid "Waiting for this bot’s response."

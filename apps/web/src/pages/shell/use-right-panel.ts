@@ -37,9 +37,10 @@ export function useRightPanel({
     setModelFocusRequest(0);
     setPanelState(next);
     const currentSearch = panelSearch.current;
-    if (currentSearch.searchParams.has("routine")) {
+    if (currentSearch.searchParams.has("routine") || currentSearch.searchParams.has("view")) {
       const params = new URLSearchParams(currentSearch.searchParams);
       params.delete("routine");
+      params.delete("view");
       currentSearch.setSearchParams(params, { replace: true });
     }
   }, []);
@@ -152,7 +153,17 @@ export function useRightPanelRestore({
       }
       explicitPanelTarget.current = null;
       // Each chat opens with its own saved panel, closed unless the user left it open there.
-      pendingPanelRestore.current = readRightPanelState(panelStorageKey);
+      const view = searchParams.get("view");
+      pendingPanelRestore.current =
+        !inGroup && (view === "bot" || view === "computer")
+          ? { panel: "settings" }
+          : !inGroup && view === "routines"
+            ? { panel: "routines" }
+            : view === "groups"
+              ? { panel: "create-group" }
+              : document.documentElement.dataset.telegram
+                ? { panel: null }
+                : readRightPanelState(panelStorageKey);
     }
     const saved = pendingPanelRestore.current;
     if (!saved) return;
@@ -184,7 +195,8 @@ export function useRightPanelRestore({
     // bot-switch close so restoredPanelKey stays unset until an intentional setPanel.
     if (!panelStorageKey || restoredPanelKey !== panelStorageKey || pendingPanelRestore.current)
       return;
-    writeRightPanelState(panelStorageKey, panel, editingRoutineId);
+    if (!document.documentElement.dataset.telegram)
+      writeRightPanelState(panelStorageKey, panel, editingRoutineId);
   }, [panelStorageKey, restoredPanelKey, panel, editingRoutineId]);
 }
 
