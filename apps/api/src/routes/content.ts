@@ -30,6 +30,7 @@ import {
 import { querySpaceSearch } from "../content/search.js";
 import { assertShownThread } from "../threads/chat-moved.js";
 import { listSpaceRuns } from "../threads/runs.js";
+import { resolveThreadTarget } from "../threads/thread-target.js";
 import type { RouterContext } from "./context.js";
 
 export function contentRoutes(ctx: RouterContext) {
@@ -308,9 +309,14 @@ export function contentRoutes(ctx: RouterContext) {
       }),
     },
     search: {
-      query: authed.search.query.handler(async ({ context, input }) => ({
-        hits: await querySpaceSearch(deps.prisma, context.actor, input.q, context.signal),
-      })),
+      query: authed.search.query.handler(async ({ context, input }) => {
+        const target =
+          input.within && (await resolveThreadTarget(deps.prisma, context.actor, input.within));
+        if (target) assertShownThread(target, input.within?.expectedThreadId);
+        return {
+          hits: await querySpaceSearch(deps.prisma, context.actor, input.q, context.signal, target),
+        };
+      }),
     },
     links: {
       favicon: authed.links.favicon.handler(async ({ input }) => favicons.favicon(input.origin)),

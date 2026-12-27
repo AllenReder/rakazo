@@ -23,6 +23,8 @@ import {
   visibleBotWhere,
 } from "@rakazo/db";
 
+import type { ThreadTarget } from "../threads/thread-target.js";
+
 const SEARCH_LIMIT = 25;
 /** Cap name matches so content hits (messages/files/links/routines) keep most of the budget. */
 const CONVERSATION_HIT_LIMIT = 5;
@@ -182,6 +184,7 @@ export async function querySpaceSearch(
   actor: Actor,
   q: string,
   signal?: AbortSignal,
+  within?: ThreadTarget,
 ): Promise<SearchHit[]> {
   const query = q.trim();
   // Postgres stores no NUL byte in text or jsonb, so a query containing one matches nothing.
@@ -208,6 +211,46 @@ export async function querySpaceSearch(
     if (seen.has(key) || bucket.length >= limit) return;
     seen.add(key);
     bucket.push(hit);
+  }
+
+  async function searchMessages(scopes: MessageScope[], limit: number) {
+    const match = await messageMatch(prisma, actor.spaceId, query);
+    for (const scope of scopes) {
+      for await (const rows of messagePages(prisma, match, scope, signal)) {
+        for (const row of rows) {
+          pushMessageHits(storedMessageBlocks(row), {
+            botId: row.botId,
+            botName: row.botName,
+            groupId: row.groupId,
+            groupName: row.groupName,
+            messageId: row.id,
+            seq: row.seq,
+            query,
+            push: (hit) => pushInto(contentHits, hit, limit),
+          });
+        }
+        if (contentHits.length >= limit) return;
+      }
+    }
+  }
+
+  // Constrain candidates before ranking or paging. A busy space can otherwise crowd
+  // the requested chat out of every result, even for an exact phrase.
+  if (within) {
+    const destination =
+      within.kind === "group"
+        ? Prisma.sql`${within.groupId}::text AS "groupId", ${within.groupName}::text AS "groupName"`
+        : Prisma.sql`${within.botId}::text AS "botId", ${within.bot.name}::text AS "botName"`;
+    await searchMessages(
+      [
+        {
+          destination,
+          from: Prisma.sql`FROM messages m WHERE m."threadId" = ${within.threadId} AND ${NOT_DELIVERY}`,
+        },
+      ],
+      SEARCH_LIMIT,
+    );
+    return contentHits;
   }
 
   signal?.throwIfAborted();
@@ -402,7 +445,6 @@ export async function querySpaceSearch(
   if (full()) return [...conversationHits, ...contentHits];
 
   signal?.throwIfAborted();
-  const match = await messageMatch(prisma, actor.spaceId, query);
   const scopes: MessageScope[] = [
     {
       destination: Prisma.sql`b.id AS "botId", b.name AS "botName"`,
@@ -427,24 +469,7 @@ export async function querySpaceSearch(
           AND ${NOT_DELIVERY}`,
     },
   ];
-  for (const scope of scopes) {
-    for await (const rows of messagePages(prisma, match, scope, signal)) {
-      for (const row of rows) {
-        pushMessageHits(storedMessageBlocks(row), {
-          botId: row.botId,
-          botName: row.botName,
-          groupId: row.groupId,
-          groupName: row.groupName,
-          messageId: row.id,
-          seq: row.seq,
-          query,
-          push: (hit) => pushInto(contentHits, hit, contentBudget),
-        });
-      }
-      if (full()) return [...conversationHits, ...contentHits];
-    }
-  }
-
+  await searchMessages(scopes, contentBudget);
   return [...conversationHits, ...contentHits].slice(0, SEARCH_LIMIT);
 }
 
