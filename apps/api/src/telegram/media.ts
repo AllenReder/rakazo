@@ -1,6 +1,7 @@
 import { MAX_SPEAK_CHARS } from "@rakazo/adapters";
 import type { TelegramMessage } from "@rakazo/adapters/telegram-client";
 import {
+  embeddedMedia,
   TelegramRequestError,
   telegramDownloadLimit,
   telegramUploadLimit,
@@ -18,7 +19,7 @@ import { compact } from "./session.js";
 
 type Download = { file_id: string; file_size?: number; file_name?: string; mime_type?: string };
 
-export function mediaIn(message: TelegramMessage) {
+function singleFile(message: Partial<TelegramMessage>) {
   const file = (part: Download, name: string, mimeType: string, voice = false) => ({
     id: part.file_id,
     size: part.file_size ?? 0,
@@ -46,13 +47,17 @@ export function mediaIn(message: TelegramMessage) {
   return undefined;
 }
 
-export async function importMedia(chat: Chat, messages: TelegramMessage[], nonce: string) {
+export function mediaIn(message: TelegramMessage) {
+  const parts = message.rich_message ? embeddedMedia(message.rich_message.blocks) : [message];
+  return parts.flatMap((part) => singleFile(part) ?? []);
+}
+
+export async function importMedia(chat: Chat, files: ReturnType<typeof mediaIn>, nonce: string) {
   const { actor, deps, route, rpc, signal, api } = chat;
   const limit = Math.min(
     deps.env.maxUploadSizeBytes ?? telegramDownloadLimit,
     telegramDownloadLimit,
   );
-  const files = messages.flatMap((m) => mediaIn(m) ?? []);
   const voice = files.some((f) => f.voice);
   if (files.some((f) => f.size > limit)) throw new TelegramRequestError("tooLarge");
   const transcripts: string[] = [];

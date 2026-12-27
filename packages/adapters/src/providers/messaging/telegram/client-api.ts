@@ -7,6 +7,7 @@ import type {
 import { applyTelegramEntities } from "@chat-adapter/telegram";
 import { abortableDelay, deadlineSignal, readResponseWithin } from "@rakazo/core";
 import { splitMarkdown } from "../../../messaging/markdown-split.js";
+import { draftPreview, readRichText, richMarkdown } from "./rich-messages.js";
 import { telegramPayloads } from "./telegram-messaging.js";
 
 export type { TelegramChat, TelegramUser };
@@ -15,6 +16,7 @@ export type TelegramMessage = WireMessage & { quote?: { text: string; position: 
 /** Entity positions refer to the original UTF-16 string. Formatting a nested span
  * separately would shift the surrounding span and can cut off a link or code block. */
 export function telegramText(m: TelegramMessage) {
+  if (m.rich_message) return readRichText(m);
   const body = m.text ?? m.caption ?? "";
   const entities = (m.text ? m.entities : m.caption_entities) ?? [];
   if (!entities.length) return body;
@@ -75,11 +77,12 @@ type Results = {
   getChatMemberCount: number;
   getFile: { file_path?: string; file_size?: number };
   sendMessage: TelegramMessage;
+  sendRichMessage: TelegramMessage;
+  sendRichMessageDraft: true;
   editMessageText: TelegramMessage;
   sendMessageDraft: true;
   editMessageReplyMarkup: true;
   sendChatAction: true;
-  setMessageReaction: true;
   answerCallbackQuery: true;
   setMyCommands: true;
   deleteMyCommands: true;
@@ -116,6 +119,15 @@ const base = "https://api.telegram.org";
 export const telegramDownloadLimit = 20 * 1024 * 1024;
 export const telegramUploadLimit = 50_000_000;
 
+export { draftPreview, embeddedMedia, richMarkdown, telegramMentions } from "./rich-messages.js";
+
+export function canSendPlainInstead(error: unknown) {
+  return (
+    error instanceof TelegramRequestError &&
+    (error.kind === "rejected" || error.kind === "tooLarge")
+  );
+}
+
 export function telegramParts(markdown: string) {
   return splitMarkdown(markdown, { limit: 4050, sent: telegramPayloads }).map((part) => {
     try {
@@ -148,6 +160,7 @@ function failure(status: number, description = "", wait?: number) {
 /** Keep token-bearing URLs, provider response bodies and transport exceptions out of errors and logs. */
 export class TelegramApi {
   readonly #token: string;
+  readonly #unsupported = new Set<keyof Results>();
   constructor(
     token: string,
     private readonly signal?: AbortSignal,
@@ -163,6 +176,8 @@ export class TelegramApi {
     params: Record<string, unknown> | FormData = {},
     signal?: AbortSignal,
   ): Promise<Results[K]> {
+    if (this.#unsupported.has(method)) throw new TelegramRequestError("rejected");
+    const draft = method === "sendMessageDraft" || method === "sendRichMessageDraft";
     const multipart = params instanceof FormData;
     const deadline = method === "getUpdates" ? 45_000 : multipart ? 90_000 : 15_000;
     const stop = AbortSignal.any([
@@ -194,17 +209,20 @@ export class TelegramApi {
           parameters?: { retry_after?: number };
         };
         if (response.ok && data.ok === true && data.result != null) return data.result;
+        // Older Bot API servers return 404 for unknown methods even with a valid token.
+        if (
+          (draft || method === "sendRichMessage") &&
+          (data.error_code ?? response.status) === 404
+        ) {
+          this.#unsupported.add(method);
+          throw new TelegramRequestError("rejected");
+        }
         const error = failure(
           data.error_code ?? response.status,
           data.description,
           data.parameters?.retry_after,
         );
-        if (
-          error.kind === "throttled" &&
-          i < 2 &&
-          (error.retryAfter ?? 0) <= 15 &&
-          method !== "sendMessageDraft"
-        ) {
+        if (error.kind === "throttled" && i < 2 && (error.retryAfter ?? 0) <= 15 && !draft) {
           await abortableDelay((error.retryAfter ?? 1) * 1000, stop);
           continue;
         }
@@ -215,6 +233,23 @@ export class TelegramApi {
         throw new TelegramRequestError("offline");
       }
     }
+  }
+
+  async draft(chatId: string, draftId: number, text: string, signal: AbortSignal) {
+    const target = { chat_id: chatId, draft_id: draftId, can_stop: true, keep_on_stop: false };
+    const markdown = richMarkdown(text);
+    if (markdown) {
+      try {
+        return await this.call(
+          "sendRichMessageDraft",
+          { ...target, rich_message: { markdown } },
+          signal,
+        );
+      } catch (error) {
+        if (!canSendPlainInstead(error)) throw error;
+      }
+    }
+    return this.call("sendMessageDraft", { ...target, text: draftPreview(text) }, signal);
   }
 
   async download(fileId: string, limit: number) {

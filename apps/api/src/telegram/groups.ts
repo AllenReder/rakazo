@@ -1,5 +1,6 @@
 import { advisoryLock } from "@rakazo/adapters";
 import type { TelegramChat, TelegramMessage } from "@rakazo/adapters/telegram-client";
+import { telegramMentions } from "@rakazo/adapters/telegram-client";
 import { IsolationError, runAsTenant } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
 import type { Card } from "./cards.js";
@@ -261,7 +262,11 @@ export function groupMenu(chat: Chat): Card {
     ),
     rows: [
       [button(t("当前任务", "Status"), "status"), button(t("最近消息", "History"), "history")],
-      [button(t("搜索群聊", "Search chat"), "search"), button(t("置顶消息", "Pins"), "pins")],
+      [
+        button(t("搜索群聊", "Search chat"), "search"),
+        button(t("置顶消息", "Pins"), "pins"),
+        button(t("群文件", "Files"), "files"),
+      ],
       [button(t("标为已读", "Mark read"), "read"), button(t("标为未读", "Mark unread"), "unread")],
       openButton(chat, t("在 Rakazo 中打开", "Open in Rakazo")),
     ],
@@ -354,14 +359,10 @@ export async function groupMentions(chat: Chat, messages: TelegramMessage[]) {
   if (!chat.route.groupId) return undefined;
   const names = new Set<string>();
   const ids = new Set<string>();
-  for (const m of messages) {
-    const text = m.text ?? m.caption ?? "";
-    for (const entity of (m.text ? m.entities : m.caption_entities) ?? []) {
-      if (entity.type === "mention")
-        names.add(text.slice(entity.offset + 1, entity.offset + entity.length).toLowerCase());
-      else if (entity.type === "text_mention" && entity.user?.is_bot)
-        ids.add(String(entity.user.id));
-    }
+  for (const message of messages) {
+    const { usernames, userIds } = telegramMentions(message);
+    for (const name of usernames) names.add(name);
+    for (const id of userIds) ids.add(id);
   }
   if (!names.size && !ids.size) return undefined;
   const clients = await chat.deps.prisma.telegramClient.findMany({

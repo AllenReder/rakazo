@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { TelegramRequestError } from "@rakazo/adapters/telegram-client";
+import { draftPreview, TelegramRequestError } from "@rakazo/adapters/telegram-client";
 import type { MessageBlock, ProductEvent } from "@rakazo/contracts";
 import {
   abortableDelay,
@@ -32,10 +32,7 @@ function progressText(blocks: readonly MessageBlock[], detailed: boolean) {
     if (b.kind === "progress" && detailed && b.pendingToolNames?.length)
       lines.push(humanizeToolName(b.pendingToolNames.at(-1)!));
   }
-  const preview = lines.filter(Boolean).join("\n").trim();
-  return preview.length > 4000
-    ? `…${preview.slice(-3998).replace(/^[\uDC00-\uDFFF]/, "")}`
-    : preview;
+  return lines.filter(Boolean).join("\n").trim();
 }
 
 /** The reader can keep applying deltas while one preview is in flight. Only its latest state is painted. */
@@ -100,17 +97,7 @@ export class LiveProgress {
       try {
         if (this.draft) {
           try {
-            await api.call(
-              "sendMessageDraft",
-              {
-                chat_id: route.chatId,
-                draft_id: draftId(this.runId),
-                text,
-                can_stop: true,
-                keep_on_stop: false,
-              },
-              this.signal,
-            );
+            await api.draft(route.chatId, draftId(this.runId), text, this.signal);
             this.visible = text;
             // Telegram expires a draft after 30 seconds, even while a tool is still running.
             clearTimeout(this.refresh);
@@ -123,7 +110,7 @@ export class LiveProgress {
         }
         if (!client.detailed && !text) continue;
         await deliverCard(this.chat, `work:${this.runId}`, {
-          text: text || t("正在处理…", "Working…"),
+          text: draftPreview(text) || t("正在处理…", "Working…"),
           silent: true,
           rows: [
             [

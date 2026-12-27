@@ -1,4 +1,9 @@
-import { TelegramRequestError, telegramParts } from "@rakazo/adapters/telegram-client";
+import {
+  canSendPlainInstead,
+  richMarkdown,
+  TelegramRequestError,
+  telegramParts,
+} from "@rakazo/adapters/telegram-client";
 import type { MessageBlock, ThreadMessage } from "@rakazo/contracts";
 import { NO_RESPONSE } from "@rakazo/contracts";
 import { callIsRinging, isApprovalAskBlock, isSecretAskBlock, speakable } from "@rakazo/core";
@@ -367,7 +372,23 @@ export async function renderMessage(chat: Chat, message: ThreadMessage, update =
       : undefined;
   let anchor = replyTo;
   if (text) {
-    const parts = telegramParts(prefix ? `${prefix}\n\n${text}` : text);
+    const body = prefix ? `${prefix}\n\n${text}` : text;
+    const rich = role === "bot" && richMarkdown(body);
+    let richId: number | undefined;
+    if (rich && !(await receipt(chat, `message:${id}:1`))) {
+      try {
+        richId = await deliverCard(
+          chat,
+          `message:${id}:0`,
+          { text: rich, rich: true, rows: options.length ? [options] : [], silent, replyTo },
+          id,
+        );
+        anchor = richId;
+      } catch (error) {
+        if (!canSendPlainInstead(error)) throw error;
+      }
+    }
+    const parts = richId ? [] : telegramParts(body);
     for (const [i, part] of parts.entries()) {
       const key = `message:${id}:${i}`;
       const rendered = await deliverCard(

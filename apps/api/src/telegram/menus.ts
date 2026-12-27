@@ -107,10 +107,13 @@ export function pageOf(chat: Chat, action: Action, buttons: Button[][], size = 7
     Math.min(Math.floor(Math.max(buttons.length - 1, 0) / size), action.page ?? 0),
   );
   const navigation: Button[] = [];
+  const { command, ...args } = action;
   if (offset)
-    navigation.push(button(chat.t("‹ 上一页", "‹ Previous"), action.command, { page: offset - 1 }));
+    navigation.push(
+      button(chat.t("‹ 上一页", "‹ Previous"), command, { ...args, page: offset - 1 }),
+    );
   if ((offset + 1) * size < buttons.length)
-    navigation.push(button(chat.t("下一页 ›", "Next ›"), action.command, { page: offset + 1 }));
+    navigation.push(button(chat.t("下一页 ›", "Next ›"), command, { ...args, page: offset + 1 }));
   return [...buttons.slice(offset * size, (offset + 1) * size), navigation];
 }
 
@@ -334,34 +337,6 @@ export async function models(chat: Chat, action: Action, edit?: number): Promise
         ...pageOf(chat, action, choices),
         ...(state.thinkingLevels.length ? [[button(t("思考强度", "Thinking"), "thinking")]] : []),
         openButton(chat, t("管理模型", "Manage models"), "models"),
-        back(chat),
-      ],
-    },
-    edit,
-  );
-}
-
-export async function files(chat: Chat, action: Action, edit?: number) {
-  const { t, rpc, client } = chat;
-  const page = await rpc.artifacts.listSpace({
-    botId: client.botId,
-    limit: 8,
-    cursor: action.value,
-    madeByBots: true,
-  });
-  const rows = page.items
-    .filter((f) => !f.groupId)
-    .map((f) => [button(f.name, "file", { id: f.id })]);
-  return showCard(
-    chat,
-    {
-      text: rows.length ? t("最近收到的文件", "Recent files") : t("还没有文件。", "No files yet."),
-      rows: [
-        ...rows,
-        ...(page.nextCursor
-          ? [[button(t("下一页 ›", "Next ›"), "files", { value: page.nextCursor })]]
-          : []),
-        openButton(chat, t("文件库", "All files"), "files"),
         back(chat),
       ],
     },

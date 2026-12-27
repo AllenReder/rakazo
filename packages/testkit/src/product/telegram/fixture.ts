@@ -44,6 +44,7 @@ export class FakeTelegram {
   downloads = 0;
   deliveryOutage = false;
   rejectDraft = false;
+  richFailures: number[] = [];
   failedDeliveries = 0;
   readonly updates: { update_id: number; [name: string]: unknown }[] = [];
   readonly requests: {
@@ -52,6 +53,7 @@ export class FakeTelegram {
     chat_id: string;
     message_id: number;
     disable_notification?: boolean;
+    rich_message?: { markdown: string };
     draft_id?: number;
     can_stop?: boolean;
     menu_button?: { type: string; web_app?: { url: string } };
@@ -86,6 +88,13 @@ export class FakeTelegram {
         file_path: `documents/${args.file_id}`,
         file_size: this.files.get(args.file_id)?.length,
       });
+    if (method === "sendRichMessage" && this.richFailures.length) {
+      const status = this.richFailures.shift()!;
+      return Response.json(
+        { ok: false, error_code: status, description: "Cannot send rich message" },
+        { status },
+      );
+    }
     if (method === "sendMessage" && this.deliveryOutage) {
       this.failedDeliveries++;
       throw new Error("offline");
@@ -145,7 +154,12 @@ export class FakeTelegram {
       args.message_id ?? this.requests.length + (this.bot === identity ? 100 : 500);
     this.requests.push({ ...args, method, message_id });
     return send(
-      form || method === "sendMessage" || method === "editMessageText" ? { message_id } : true,
+      form ||
+        method === "sendMessage" ||
+        method === "sendRichMessage" ||
+        method === "editMessageText"
+        ? { message_id }
+        : true,
     );
   };
 }

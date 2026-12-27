@@ -18,6 +18,8 @@ const actionSchema = z.object({
     "review",
     "tasks",
     "files",
+    "botFiles",
+    "versions",
     "history",
     "settings",
     "groups",
@@ -73,6 +75,7 @@ const actionSchema = z.object({
   version: z.string().optional(),
   selected: z.array(z.string()).optional(),
   page: z.number().int().nonnegative().optional(),
+  size: z.number().int().nonnegative().optional(),
 });
 const buttonPayload = z.object({
   routeId: z.string(),
@@ -90,6 +93,7 @@ export type Card = {
   text: string;
   rows?: Button[][];
   markdown?: boolean;
+  rich?: boolean;
   plain?: string;
   silent?: boolean;
   replyTo?: number;
@@ -217,9 +221,13 @@ export async function showCard(chat: Chat, card: Card, edit?: number): Promise<n
   const markup = await keyboard(receiver, route.chatId, route.id, card.rows ?? []);
   const params = {
     chat_id: route.chatId,
-    text: compact(card.text, 4096),
-    ...(card.markdown ? { parse_mode: "MarkdownV2" } : {}),
-    link_preview_options: { is_disabled: true },
+    ...(card.rich
+      ? { rich_message: { markdown: card.text } }
+      : {
+          text: compact(card.text, 4096),
+          ...(card.markdown ? { parse_mode: "MarkdownV2" } : {}),
+          link_preview_options: { is_disabled: true },
+        }),
     ...(markup.length || edit ? { reply_markup: { inline_keyboard: markup } } : {}),
   };
   const send = async (value: typeof params) => {
@@ -233,7 +241,7 @@ export async function showCard(chat: Chat, card: Card, edit?: number): Promise<n
       }
     }
     return (
-      await api.call("sendMessage", {
+      await api.call(card.rich ? "sendRichMessage" : "sendMessage", {
         ...value,
         disable_notification: card.silent || client.muted || chat.quiet,
         protect_content: card.protect ?? false,

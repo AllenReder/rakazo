@@ -24,6 +24,7 @@ import {
 } from "./cards.js";
 import { confirmationCode, digest, settingsChanged } from "./connections.js";
 import { applyCorrection, offerCorrection } from "./edits.js";
+import { quotedFile } from "./files.js";
 import { groupChat } from "./group-roster.js";
 import { groupAllowed, groupMentions, offerGroups, pauseGroup, privateChat } from "./groups.js";
 import { fileUnavailable, importMedia, mediaIn } from "./media.js";
@@ -190,13 +191,20 @@ async function incomingMessage(chat: Chat, messages: TelegramMessage[]) {
     }
   }
   if ((await receipt(chat, `in:${nonce}`))?.messageId) return;
-  if (messages.length > (chat.deps.env.maxAttachmentsPerMessage ?? ATTACHMENT_MAX_COUNT)) {
+  const files = messages.flatMap(mediaIn);
+  const library = replyId && !reply ? await quotedFile(chat, replyId) : undefined;
+  if (
+    files.length + Number(Boolean(library)) >
+    (chat.deps.env.maxAttachmentsPerMessage ?? ATTACHMENT_MAX_COUNT)
+  ) {
     return showCard(chat, {
       text: t("文件过多，请分批发送。", "Too many files. Send them in smaller batches."),
     });
   }
   if (await protectInput(chat, reply)) return;
-  if (replyId && !reply && message.text && !mediaIn(message)) {
+  const captions = messages.map(telegramText).filter(Boolean);
+  const replyText = message.text ?? captions[0];
+  if (replyId && !reply && !library && replyText && !files.length) {
     const search = await receipt(chat, `search:${replyId}`);
     if (search) {
       if (Date.now() - search.createdAt.getTime() > 15 * 60_000)
@@ -205,24 +213,24 @@ async function incomingMessage(chat: Chat, messages: TelegramMessage[]) {
         });
       return perform(
         chat,
-        { command: "search", value: message.text.slice(0, SEARCH_QUERY_MAX_LENGTH) },
+        { command: "search", value: replyText.slice(0, SEARCH_QUERY_MAX_LENGTH) },
         nonce,
       );
     }
   }
-  const captions = messages.map(telegramText).filter(Boolean);
-  if (reply && !mediaIn(message) && message.text) {
-    const emoji = !message.quote && asReaction(message.text);
+  if (reply && !files.length && replyText) {
+    const emoji = !message.quote && asReaction(replyText);
     if (emoji) return reactTo(chat, reply, emoji, nonce, message.message_id);
     await remember(chat, `in:${nonce}`, message.message_id);
-    if (await replyToQuestion(chat, reply, message.text, nonce)) return;
+    if (await replyToQuestion(chat, reply, replyText, nonce)) return;
   }
-  if (messages.some(mediaIn))
+  if (files.length)
     void bestEffort(
       "Telegram upload status",
       chat.api.call("sendChatAction", { chat_id: route.chatId, action: "typing" }),
     );
-  const media = await importMedia(chat, messages, nonce);
+  const media = await importMedia(chat, files, nonce);
+  if (library) media.ids.unshift(library);
   const text = [...captions, ...media.transcripts].join("\n\n").trim() || message.sticker?.emoji;
   if (!text && !media.ids.length) {
     return showCard(chat, {
@@ -388,7 +396,14 @@ export async function receiveUpdates(receiver: Receiver, batch: ClientUpdate[]) 
       return;
     }
     if (!message || (!isPrivateOwner(client, message) && !groupChat(source))) return;
-    if (!message.text && !message.caption && !mediaIn(message) && !message.sticker) return;
+    if (
+      !message.text &&
+      !message.caption &&
+      !message.rich_message &&
+      !mediaIn(message).length &&
+      !message.sticker
+    )
+      return;
     await incomingMessage(
       chat,
       batch.flatMap((item) => item.message ?? []),

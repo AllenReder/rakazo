@@ -11,12 +11,12 @@ import { resolveThreadTarget } from "../threads/thread-target.js";
 import type { Action } from "./cards.js";
 import { button, openButton, remember, showCard } from "./cards.js";
 import { settingsChanged } from "./connections.js";
+import { downloadFile, files, fileVersions } from "./files.js";
 import { bindGroup, createGroup, groupMenu, guardGroup, linkedGroupCard } from "./groups.js";
 import { history, historyItem, search } from "./history.js";
-import { sendFile, speak } from "./media.js";
+import { speak } from "./media.js";
 import {
   botDirectory,
-  files,
   helpCard,
   home,
   models,
@@ -347,6 +347,9 @@ export async function perform(chat: Chat, action: Action, nonce: string, edit?: 
   }
   if (command === "history" || command === "pins") return history(chat, action, edit);
   if (command === "chat" || command === "attachment") return historyItem(chat, action, edit);
+  if (command === "files" || command === "botFiles") return files(chat, action, edit);
+  if (command === "versions") return fileVersions(chat, action, edit);
+  if (command === "file" && id) return downloadFile(chat, id, action.size);
   if (command === "search") return search(chat, value, edit);
   if (route.groupId) {
     if (command === "home" || command === "help" || command === "app") return show(groupMenu(chat));
@@ -377,11 +380,6 @@ export async function perform(chat: Chat, action: Action, nonce: string, edit?: 
       return show(helpCard(chat));
     case "settings":
       return show(settingsCard(chat));
-    case "files":
-      return files(chat, action, edit);
-    case "file":
-      if (id) return sendFile(chat, id);
-      break;
     case "export": {
       const result = await rpc.threads.exportMarkdown(target);
       return chat.api.upload(route.chatId, {

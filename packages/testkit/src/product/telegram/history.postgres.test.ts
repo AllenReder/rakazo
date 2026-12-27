@@ -273,4 +273,162 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("Telegram history", () => {
       await db.run.count({ where: { sourceMessageId: { in: linked.map((m) => m.id) } } }),
     ).toBe(0);
   });
+
+  it("keeps the original long formatted reply and its quote, splitting only a rejected rich message", async () => {
+    await connect();
+    const { botId, app, telegram } = fixture;
+    const db = asSystem(app.prisma);
+    const { threadId } = await rpc("threads/get", { botId });
+    const { spaceId } = await db.bot.findUniqueOrThrow({ where: { id: botId } });
+    const add = async (text: string, replyToMessageId?: string) => {
+      const m = await createThreadMessage(db, {
+        threadId,
+        botId,
+        role: "bot",
+        blocks: [{ kind: "text", text }],
+        replyToMessageId,
+      });
+      await appendEvent(db, {
+        spaceId,
+        threadId,
+        botId,
+        type: "thread.message.created",
+        payload: { messageId: m.id, role: "bot" },
+      });
+      return m;
+    };
+    const part = await add(`# First report\n\n${"item ".repeat(980)}end marker`);
+    const rich = `# Second report\n\n| Name | Price |\n| --- | --- |\n| Blue | 2 |\n\n${"line ".repeat(980)}rich ending`;
+    const second = await add(rich, part.id);
+    telegram.richFailures.push(400);
+    const before = telegram.requests.length;
+    await fixture.restart();
+    const card = await vi.waitFor(() => {
+      const found = telegram.requests.slice(before).find((r) => r.method === "sendRichMessage");
+      expect(found?.rich_message?.markdown).toBe(rich);
+      return found!;
+    }, wait);
+    const regular = telegram.requests.slice(before).filter((r) => r.method === "sendMessage");
+    expect(regular.length).toBeGreaterThan(1);
+    expect(regular[0]!.text).toContain("First report");
+    expect(regular.at(-1)?.text).toContain("end marker");
+    expect(regular.every((r) => r.text.length <= 4096)).toBe(true);
+    expect(card.reply_parameters?.message_id).toBe(regular[0]!.message_id);
+    expect(regular.some((r) => r.text.includes("Second report"))).toBe(false);
+    await send({
+      message: { ...dm("review the table", 352), reply_to_message: dm("rich", card.message_id) },
+    });
+    expect(
+      (await rpc("threads/get", { botId })).messages.findLast((m) => m.role === "user")
+        ?.replyToMessageId,
+    ).toBe(second.id);
+  });
+
+  it("accepts a rich Telegram document with nested media, and refuses a whole oversized collection before download", async () => {
+    await connect();
+    const { botId, telegram } = fixture;
+    const file = (name: string) => ({
+      type: "document",
+      document: { file_id: name, file_name: name, file_size: 5, mime_type: "text/plain" },
+    });
+    const rich = (id: number, parts: unknown[]) => ({
+      message: {
+        ...dm("", id),
+        text: undefined,
+        rich_message: {
+          blocks: [
+            { type: "heading", size: 2, text: "Delivery plan" },
+            {
+              type: "paragraph",
+              text: ["Open ", { type: "url", text: "notes", url: "https://example.test/plan" }],
+            },
+            { type: "details", summary: "References", blocks: parts },
+          ],
+        },
+      },
+    });
+    telegram.files.set("one.txt", Buffer.from("first"));
+    telegram.files.set("two.txt", Buffer.from("other"));
+    await send(rich(501, [file("one.txt"), file("two.txt")]));
+    const message = (await rpc("threads/get", { botId })).messages.findLast(
+      (m) => m.role === "user",
+    )!;
+    const body = message.blocks.find((b) => b.kind === "text");
+    expect(body?.text).toContain("## Delivery plan");
+    expect(body?.text).toContain("[notes](https://example.test/plan)");
+    expect(message.blocks.flatMap((b) => (b.kind === "file" ? [b.name] : []))).toEqual([
+      "one.txt",
+      "two.txt",
+    ]);
+    expect(telegram.downloads).toBe(2);
+    await send(
+      rich(
+        502,
+        Array.from({ length: 50 }, () => file("one.txt")),
+      ),
+    );
+    expect(telegram.downloads).toBe(2);
+  });
+
+  it("offers only this chat's files and attaches the exact version selected on the phone", async () => {
+    const { app, botId, cookie, telegram } = fixture;
+    const peer = await rpc("bots/create", {
+      name: "Archive",
+      description: "",
+      instructions: "",
+      notifyOnFinish: true,
+    });
+    await discardBotIntroRun(app, cookie, peer.id);
+    const { id: groupId } = await rpc("groups/create", {
+      name: "Archive group",
+      botIds: [botId, peer.id],
+    });
+    const upload = (name: string, body: string, room?: string) =>
+      rpc("artifacts/create", {
+        ...(room ? { groupId: room } : { botId }),
+        name,
+        mimeType: "text/plain",
+        contentBase64: Buffer.from(body).toString("base64"),
+        clientNonce: `test-file-${body}`,
+      });
+    const name = "itinerary.txt";
+    await upload(name, "first");
+    const latest = await upload(name, "second updated version");
+    const shared = await upload("team-only.txt", "team", groupId);
+    await upload("team-notes.txt", "shared", groupId);
+    const groupFiles = await rpc("artifacts/listSpace", { groupId, limit: 1 });
+    expect(groupFiles.items[0]?.groupId).toBe(groupId);
+    expect(groupFiles.nextCursor).toBeTruthy();
+    expect(
+      (await post("artifacts/listSpace", { groupId: null, cursor: groupFiles.nextCursor })).status,
+    ).toBe(400);
+    expect(
+      (await rpc("artifacts/listSpace", { groupId })).items.some((f) => f.id === shared.id),
+    ).toBe(true);
+    await connect();
+    const [list] = await send({ message: dm("/files", 600) });
+    expect(
+      list?.reply_markup?.inline_keyboard.flat().some((k) => k.text.includes("team-only")),
+    ).toBe(false);
+    const [versions] = await press(list!, (l) => l.includes(name));
+    await press(versions!, (l) => l.includes("v1"));
+    await press(versions!, (l) => l.includes("v2"));
+    expect(telegram.uploads.map((f) => f.bytes.toString())).toEqual([
+      "first",
+      "second updated version",
+    ]);
+    const last = telegram.requests.findLast((r) => r.method === "sendDocument");
+    await send({
+      message: {
+        ...dm("look up the date here", 601),
+        reply_to_message: dm("document", last!.message_id),
+      },
+    });
+    const current = (await rpc("threads/get", { botId })).messages.findLast(
+      (m) => m.role === "user",
+    );
+    expect(current?.blocks).toContainEqual(
+      expect.objectContaining({ kind: "file", artifactId: latest.id }),
+    );
+  });
 });

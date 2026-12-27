@@ -1,9 +1,9 @@
-import { TelegramRequestError, telegramParts } from "@rakazo/adapters/telegram-client";
+import { telegramParts } from "@rakazo/adapters/telegram-client";
 import { IsolationError } from "@rakazo/db";
 import type { Action, Button } from "./cards.js";
 import { button, openButton, remember, showCard } from "./cards.js";
+import { downloadFile } from "./files.js";
 import { guardGroup } from "./groups.js";
-import { fileUnavailable, sendFile } from "./media.js";
 import { back, pageOf } from "./menus.js";
 import { messageAt, messageSummary } from "./render.js";
 import type { Chat } from "./session.js";
@@ -118,17 +118,13 @@ export async function historyItem(chat: Chat, action: Action, edit?: number) {
   if (command === "attachment") {
     const file = files.find((block) => block.artifactId === value);
     if (!file) throw new IsolationError();
-    try {
-      const sent = await sendFile(chat, file.artifactId, {
-        replyTo: edit,
-        size: file.kind === "file" ? file.size : undefined,
-      });
-      await remember(chat, `history:${sent.message_id}`, sent.message_id, id);
-    } catch (error) {
-      if (!(error instanceof TelegramRequestError)) throw error;
-      await fileUnavailable(chat, error.kind === "tooLarge", false, file.artifactId);
-    }
-    return;
+    return downloadFile(
+      chat,
+      file.artifactId,
+      file.kind === "file" ? file.size : undefined,
+      edit,
+      id,
+    );
   }
 
   const pinned = (await rpc.threads.pins(target)).some((p) => p.messageId === id);
