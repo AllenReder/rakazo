@@ -88,6 +88,10 @@ msgstr "Transcription en pause"
 msgid "The original chat could not be verified. Your recording is saved here and cannot be sent."
 msgstr "La discussion d’origine n’a pas pu être vérifiée. Votre enregistrement est conservé ici et ne peut pas être envoyé."
 
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid " (paused)"
+msgstr " (en pause)"
+
 #: apps/web/src/pages/shell/app-rail.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-roster.tsx
 msgid " (unread)"
@@ -1852,6 +1856,10 @@ msgstr "Avancé"
 msgid "Advanced..."
 msgstr "Avancé..."
 
+#: packages/i18n/src/clients/telegram.ts
+msgid "After voice messages"
+msgstr "Après les messages vocaux"
+
 #: apps/web/src/pages/space/Calendar.tsx
 msgid "Agenda"
 msgstr "Agenda"
@@ -2190,6 +2198,10 @@ msgstr "Aussi sur"
 msgid "Also send replies to {messagingApp}"
 msgstr "Envoyer aussi les réponses à {messagingApp}"
 
+#: packages/i18n/src/clients/telegram.ts
+msgid "Always"
+msgstr "Toujours"
+
 #: apps/mobile/app/(settings)/team-conversation.tsx
 #: apps/web/src/pages/settings/ExternalConversationSettings.tsx
 msgid "Always act"
@@ -2302,6 +2314,10 @@ msgstr "Un autre bot"
 msgid "Another bot joins this calendar automatically."
 msgstr "Un autre bot participe automatiquement aux réunions de ce calendrier."
 
+#: packages/i18n/src/clients/telegram.ts
+msgid "Another service is receiving this bot’s messages."
+msgstr "Un autre service reçoit les messages de ce bot."
+
 #: apps/mobile/components/calls/IncomingCall.tsx
 #: apps/mobile/lib/calls/incoming-calls.ts
 msgid "Answer"
@@ -2357,6 +2373,11 @@ msgstr "Tout le monde peut consulter. Retire les personnes que vous avez ajouté
 #: apps/mobile/lib/pages/page-widget.tsx
 msgid "Anyone who can see your Home Screen can see these values and future page updates."
 msgstr "Toute personne qui voit votre écran d’accueil peut voir ces valeurs et les futures mises à jour de la page."
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Anyone who finds the Telegram bot can see its name and photo."
+msgstr "Toute personne qui trouve le bot Telegram peut voir son nom et sa photo."
 
 #: apps/mobile/app/page-share.tsx
 #: apps/web/src/components/pages/SharePopover.tsx
@@ -3135,6 +3156,11 @@ msgstr "Modèles de bots"
 msgid "Bot to ask"
 msgstr "Bot à interroger"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Bot token"
+msgstr "Jeton du bot"
+
 #: apps/web/src/pages/routines/routine-editor/model-settings.tsx
 msgid "Bot's model"
 msgstr "Modèle du bot"
@@ -3837,6 +3863,11 @@ msgstr "Vérifier"
 msgid "Check again"
 msgstr "Vérifier à nouveau"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Check connection"
+msgstr "Vérifier la connexion"
+
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Check every"
 msgstr "Vérifier toutes les"
@@ -3926,6 +3957,10 @@ msgstr "Paiement terminé"
 #: apps/web/src/pages/auth/Paywall.tsx
 msgid "Checkout link"
 msgstr "Lien de paiement"
+
+#: packages/i18n/src/clients/telegram.ts
+msgid "Chinese"
+msgstr "Chinois"
 
 #: apps/web/src/pages/shell/meetings/meeting-calendar.tsx
 msgid "Choose"
@@ -4851,6 +4886,11 @@ msgstr "Connexion en cours…"
 msgid "Connection"
 msgstr "Connexion"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Connection checked"
+msgstr "Connexion vérifiée"
+
 #: apps/mobile/app/(settings)/model-settings.tsx
 msgid "Connection not found"
 msgstr "Connexion introuvable"
@@ -5352,6 +5392,11 @@ msgstr "Impossible de se connecter"
 #: apps/web/src/pages/settings/MemorySettingsOverlay.tsx
 msgid "Could not connect {0}"
 msgstr "Impossible de se connecter à {0}"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Could not connect Telegram"
+msgstr "Impossible de se connecter à Telegram"
 
 #: apps/mobile/app/(settings)/model-connection.tsx
 #: apps/web/src/pages/model-settings/use-model-settings.ts
@@ -6084,6 +6129,10 @@ msgstr "Impossible d'ouvrir le message"
 #: apps/mobile/app/(settings)/model-connection.tsx
 msgid "Could not open security settings. Try again."
 msgstr "Impossible d'ouvrir les paramètres de sécurité. Réessayez."
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+msgid "Could not open Telegram"
+msgstr "Impossible d’ouvrir Telegram"
 
 #: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 msgid "Could not open the bot"
@@ -6857,6 +6906,11 @@ msgstr "Impossible de mettre à jour la routine"
 #: apps/web/src/components/spaces/SpaceMembersSettings.tsx
 msgid "Could not update sharing"
 msgstr "Impossible de mettre à jour le partage"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Could not update Telegram"
+msgstr "Impossible de mettre à jour Telegram"
 
 #: apps/mobile/components/thread/thread-cart.ts
 #: apps/web/src/pages/shell/chat/chat-cart.tsx
@@ -7998,6 +8052,11 @@ msgstr "Déconnecter le calendrier ?"
 msgid "Disconnect Self-hosted"
 msgstr "Déconnecter l'auto-hébergé"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Disconnect Telegram?"
+msgstr "Déconnecter Telegram ?"
+
 #: apps/web/src/pages/settings/SpaceSettingOverrides.tsx
 msgid "Disconnect this Space's memory provider?"
 msgstr "Déconnecter le fournisseur de mémoire de cet espace ?"
@@ -8508,6 +8567,10 @@ msgstr "Se termine aujourd’hui"
 #: apps/web/src/pages/model-settings/providers-section.tsx
 msgid "Ends tomorrow"
 msgstr "Se termine demain"
+
+#: packages/i18n/src/clients/telegram.ts
+msgid "English"
+msgstr "Anglais"
 
 #: apps/web/src/pages/shell/composer/github-star-prompt.tsx
 msgid "Enjoying Rakazo?"
@@ -9204,6 +9267,11 @@ msgstr "Depuis GitHub"
 msgid "Full access, nothing to pay"
 msgstr "Accès complet, rien à payer"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Full activity"
+msgstr "Toute l’activité"
+
 #: apps/mobile/components/vault/vault-item-editor.tsx
 #: apps/mobile/components/vault/vault-item-sheet.tsx
 #: apps/web/src/components/vault/VaultItemDetail.tsx
@@ -9265,6 +9333,11 @@ msgstr "Obtenez un mois gratuit pour chaque ami qui commence un essai."
 #: apps/web/src/components/models/SubscriptionSignInSteps.tsx
 msgid "Get a new code"
 msgstr "Obtenir un nouveau code"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Get a new link"
+msgstr "Obtenir un nouveau lien"
 
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Get a setup link"
@@ -11212,6 +11285,11 @@ msgstr "Mentionne : {mentions}"
 msgid "Menu bar"
 msgstr "Barre des menus"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Menu language"
+msgstr "Langue du menu"
+
 #: apps/mobile/app/(settings)/feedback/index.tsx
 #: apps/mobile/components/cards/OutgoingDraftCard.tsx
 #: apps/mobile/components/thread/thread-pins.ts
@@ -11838,6 +11916,11 @@ msgstr "Nouvel identifiant"
 #: apps/web/src/pages/shell/chat/chat-context.tsx
 msgid "New messages"
 msgstr "Nouveaux messages"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "New messages will stop syncing. Existing chats will stay."
+msgstr "Les nouveaux messages ne seront plus synchronisés. Les discussions existantes seront conservées."
 
 #: apps/mobile/app/(settings)/ai-data-sharing.tsx
 msgid "New mobile actions won't send data to these services. Runs already in progress and routines keep going until you stop them."
@@ -12680,6 +12763,10 @@ msgstr "le {day} à {time}"
 msgid "On hold · {clock}"
 msgstr "En attente · {clock}"
 
+#: packages/i18n/src/clients/telegram.ts
+msgid "On request"
+msgstr "Sur demande"
+
 #: packages/i18n/src/cron.ts
 msgid "on the 1st at {time}"
 msgstr "le 1er à {time}"
@@ -12743,6 +12830,11 @@ msgstr "Moi uniquement"
 #: apps/mobile/app/(settings)/organization/integrations.tsx
 msgid "Only owners and admins can view integrations."
 msgstr "Seuls les propriétaires et les administrateurs peuvent voir les intégrations."
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Only pair if this code matches your private Telegram chat."
+msgstr "N’associez votre compte que si ce code correspond à celui de votre discussion privée sur Telegram."
 
 #: apps/mobile/components/thread/routine-event-row.tsx
 #: apps/web/src/pages/shell/chat/routine-event-row.tsx
@@ -12964,6 +13056,11 @@ msgstr "Ouvrir les Réglages Système"
 #: apps/web/src/pages/space/Board.tsx
 msgid "Open tasks"
 msgstr "Tâches ouvertes"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Open Telegram"
+msgstr "Ouvrir Telegram"
 
 #: packages/i18n/src/products/cart-checkout.ts
 msgid "Open the chat composer before checking out."
@@ -13305,10 +13402,25 @@ msgstr "Associer"
 msgid "Pair a phone"
 msgstr "Associer un téléphone"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+#: packages/i18n/src/clients/telegram.ts
+msgid "Pair again"
+msgstr "Associer à nouveau"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Pair my account"
+msgstr "Associer mon compte"
+
 #: apps/web/src/components/computers/PhonePairingSettings.tsx
 #: apps/web/src/pages/settings/settings-nav.ts
 msgid "Pair phone"
 msgstr "Associer le téléphone"
+
+#: packages/i18n/src/clients/telegram.ts
+msgid "Pair Telegram again?"
+msgstr "Associer à nouveau Telegram ?"
 
 #: apps/web/src/pages/shell/bots/browser-routing-setting.tsx
 msgid "Pair this computer in Computers settings first."
@@ -13778,6 +13890,11 @@ msgstr "Préparation de la transcription…"
 #: apps/web/src/pages/settings/PointShortcut.tsx
 msgid "Press keys…"
 msgstr "Appuyez sur des touches…"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Press Start in Telegram, then come back to check the code. The link expires in five minutes."
+msgstr "Appuyez sur Démarrer dans Telegram, puis revenez ici pour vérifier le code. Le lien expire dans cinq minutes."
 
 #: apps/web/src/pages/settings/PointShortcut.tsx
 msgid "Press the new shortcut, or Esc to cancel"
@@ -14755,6 +14872,10 @@ msgstr "Renouvellement le {day}"
 msgid "Reopen"
 msgstr "Rouvrir"
 
+#: apps/web/src/telegram/TelegramLaunch.tsx
+msgid "Reopen Rakazo from your paired Telegram bot"
+msgstr "Rouvrez Rakazo depuis votre bot Telegram associé"
+
 #: apps/mobile/lib/pages/page-widget.tsx
 msgid "Reopen the page and try again."
 msgstr "Rouvrez la page et réessayez."
@@ -14813,6 +14934,11 @@ msgstr "Remplacer le contenu de {0} par « {1} » ?"
 msgid "Replace the default model?"
 msgstr "Remplacer le modèle par défaut ?"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Replace token"
+msgstr "Remplacer le jeton"
+
 #. placeholder {0}: block.replaces.origin
 #. placeholder {0}: initial.replacedSite
 #: apps/web/src/components/messages/SecretAskCard.tsx
@@ -14824,6 +14950,11 @@ msgstr "Remplace l'identifiant enregistré pour {0}"
 #: apps/mobile/components/thread/ask-block.tsx
 msgid "Replaces the login saved for {site}"
 msgstr "Remplace l'identifiant enregistré pour {site}"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Replacing the token disconnects this bot and its groups. Pair again to resume."
+msgstr "Le remplacement du jeton déconnecte ce bot et ses groupes. Associez à nouveau le bot pour reprendre."
 
 #: apps/web/src/components/messages/CodeModeActivity.tsx
 msgid "Replay"
@@ -16762,6 +16893,11 @@ msgstr "Secret de signature"
 msgid "Silence notifications"
 msgstr "Couper les notifications"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Silent notifications"
+msgstr "Notifications silencieuses"
+
 #: apps/mobile/components/vault/credential-provider-sheets.tsx
 #: apps/mobile/components/vault/vault-item-editor.tsx
 #: apps/mobile/components/vault/vault-item-sheet.tsx
@@ -17496,6 +17632,11 @@ msgstr "Basculement en cours…"
 msgid "Sync failed"
 msgstr "Échec de la synchronisation"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Sync name and photo"
+msgstr "Synchroniser le nom et la photo"
+
 #: apps/web/src/pages/settings/SpaceBrowserSyncSetting.tsx
 msgid "Synced sessions"
 msgstr "Sessions synchronisées"
@@ -17585,6 +17726,15 @@ msgstr "Ordinateur d'équipe"
 #: apps/mobile/components/cards/run-error-sheet.tsx
 msgid "Technical details"
 msgstr "Détails techniques"
+
+#: packages/i18n/src/clients/telegram.ts
+msgid "Telegram is unreachable. Reconnecting…"
+msgstr "Telegram est inaccessible. Reconnexion…"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Telegram profile updated"
+msgstr "Profil Telegram mis à jour"
 
 #: apps/web/src/components/computers/ComputerProviderSettings.tsx
 msgid "Template"
@@ -17703,6 +17853,10 @@ msgstr "L’appel s’est terminé car le son a été interrompu."
 #: apps/web/src/components/phone-calls/PhoneCallCard.tsx
 msgid "The caller needs:"
 msgstr "L'appelant a besoin de :"
+
+#: packages/i18n/src/clients/telegram.ts
+msgid "The chat changed. Pair this bot again."
+msgstr "La discussion a changé. Associez à nouveau ce bot."
 
 #: apps/web/src/components/computers/ComputerHomeVersions.tsx
 msgid "The computer gets the files from the chosen time when it next starts. Its current files stay restorable."
@@ -17845,6 +17999,10 @@ msgstr "L'environnement du serveur définit ces clients jusqu'à ce que vous en 
 #: apps/web/src/components/pages/SharePopover.tsx
 msgid "The shared link stops working"
 msgstr "Le lien partagé cessera de fonctionner"
+
+#: packages/i18n/src/clients/telegram.ts
+msgid "The Telegram menu hasn’t synced yet. Send /menu in the private chat."
+msgstr "Le menu Telegram n’a pas encore été synchronisé. Envoyez /menu dans la discussion privée."
 
 #: apps/mobile/app/meeting-transcript.tsx
 #: apps/web/src/pages/shell/meetings/meeting-transcript.tsx
@@ -18080,6 +18238,10 @@ msgstr "Ce brouillon sera perdu si vous redémarrez l’app."
 #: packages/i18n/src/user-error.ts
 msgid "This email already has an account. Sign in the way you did before, then link this sign-in method in settings."
 msgstr "Cette adresse e-mail a déjà un compte. Connectez-vous comme la dernière fois, puis liez cette méthode de connexion dans les Paramètres."
+
+#: packages/i18n/src/clients/telegram.ts
+msgid "This ends the current Mini App sign-in and unlinks groups. The bot token and chat history will stay."
+msgstr "La session en cours dans la Mini App sera fermée et les groupes seront dissociés. Le jeton du bot et l’historique des discussions seront conservés."
 
 #: packages/i18n/src/bots/agent-import-errors.ts
 msgid "This export is newer than Rakazo can read. Update Rakazo and try again."
@@ -18474,6 +18636,10 @@ msgstr "Aujourd'hui"
 msgid "Toggle sidebar"
 msgstr "Afficher ou masquer la barre latérale"
 
+#: packages/i18n/src/clients/telegram.ts
+msgid "Token expired. Replace it with a new token from BotFather."
+msgstr "Le jeton a expiré. Remplacez-le par un nouveau jeton fourni par BotFather."
+
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
 msgid "Tokens"
 msgstr "Jetons"
@@ -18822,6 +18988,10 @@ msgstr "Indisponible"
 msgid "Unavailable organization model"
 msgstr "Modèle d'organisation indisponible"
 
+#: packages/i18n/src/clients/telegram.ts
+msgid "Unblock the bot in Telegram, then check the connection."
+msgstr "Débloquez le bot dans Telegram, puis vérifiez la connexion."
+
 #: apps/mobile/components/cards/change-undo.tsx
 #: apps/mobile/components/media/image-markup.tsx
 #: apps/web/src/components/messages/AskCard.tsx
@@ -18847,6 +19017,13 @@ msgstr "Unité"
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
 msgid "Unlink"
 msgstr "Déconnecter"
+
+#. placeholder {0}: action.name
+#. placeholder {0}: ask.name
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Unlink {0}?"
+msgstr "Déconnecter {0} ?"
 
 #: apps/mobile/app/(settings)/account.tsx
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
@@ -19015,6 +19192,11 @@ msgstr "Mise à jour requise"
 #: apps/web/src/pages/auth/ServerUpdateSection.tsx
 msgid "Update server"
 msgstr "Mettre à jour le serveur"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Update the public Telegram name and photo?"
+msgstr "Mettre à jour le nom et la photo du profil public sur Telegram ?"
 
 #: apps/mobile/app/(settings)/vault.tsx
 #: apps/mobile/lib/api/api.ts
@@ -19231,6 +19413,10 @@ msgstr "Utilisez la saisie protégée pour les mots de passe."
 #: apps/web/src/components/billing/ModelCredits.tsx
 msgid "Use Rakazo credits"
 msgstr "Utiliser les crédits Rakazo"
+
+#: apps/web/src/telegram/TelegramLaunch.tsx
+msgid "Use regular sign-in"
+msgstr "Utiliser la connexion habituelle"
 
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
 msgid "Use Sessions"
@@ -19517,6 +19703,11 @@ msgstr "ID vocal"
 msgid "Voice provider"
 msgstr "Fournisseur vocal"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Voice replies"
+msgstr "Réponses vocales"
+
 #: apps/web/src/lib/calls/tts.ts
 msgid "Voice request timed out."
 msgstr "La requête vocale a expiré."
@@ -19552,6 +19743,10 @@ msgstr "En attente de l’association de Chrome. Collez le code de connexion dan
 #: packages/i18n/src/meeting.ts
 msgid "Waiting for microphone audio…"
 msgstr "En attente de l’audio du micro…"
+
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Waiting for pairing"
+msgstr "En attente d’association"
 
 #: apps/mobile/components/thread/ask-block.tsx
 msgid "Waiting for this bot’s response."

@@ -82,6 +82,10 @@ msgstr "Transkripsi dijeda"
 msgid "The original chat could not be verified. Your recording is saved here and cannot be sent."
 msgstr "Obrolan asal tidak dapat diverifikasi. Rekaman Anda disimpan di sini dan tidak dapat dikirim."
 
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid " (paused)"
+msgstr " (dijeda)"
+
 #: apps/web/src/pages/shell/app-rail.tsx
 #: apps/web/src/pages/shell/sidebar/sidebar-roster.tsx
 msgid " (unread)"
@@ -1846,6 +1850,10 @@ msgstr "Lanjutan"
 msgid "Advanced..."
 msgstr "Lanjutan..."
 
+#: packages/i18n/src/clients/telegram.ts
+msgid "After voice messages"
+msgstr "Setelah pesan suara"
+
 #: apps/web/src/pages/space/Calendar.tsx
 msgid "Agenda"
 msgstr "Agenda"
@@ -2184,6 +2192,10 @@ msgstr "Juga di"
 msgid "Also send replies to {messagingApp}"
 msgstr "Kirim juga balasan ke {messagingApp}"
 
+#: packages/i18n/src/clients/telegram.ts
+msgid "Always"
+msgstr "Selalu"
+
 #: apps/mobile/app/(settings)/team-conversation.tsx
 #: apps/web/src/pages/settings/ExternalConversationSettings.tsx
 msgid "Always act"
@@ -2296,6 +2308,10 @@ msgstr "Bot lain"
 msgid "Another bot joins this calendar automatically."
 msgstr "Bot lain otomatis bergabung ke rapat di kalender ini."
 
+#: packages/i18n/src/clients/telegram.ts
+msgid "Another service is receiving this bot’s messages."
+msgstr "Layanan lain sedang menerima pesan untuk bot ini."
+
 #: apps/mobile/components/calls/IncomingCall.tsx
 #: apps/mobile/lib/calls/incoming-calls.ts
 msgid "Answer"
@@ -2351,6 +2367,11 @@ msgstr "Siapa saja dapat melihat. Menghapus orang yang Anda tambahkan."
 #: apps/mobile/lib/pages/page-widget.tsx
 msgid "Anyone who can see your Home Screen can see these values and future page updates."
 msgstr "Siapa pun yang dapat melihat Layar Utama Anda dapat melihat nilai-nilai ini dan pembaruan halaman berikutnya."
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Anyone who finds the Telegram bot can see its name and photo."
+msgstr "Siapa pun yang menemukan bot Telegram ini dapat melihat nama dan fotonya."
 
 #: apps/mobile/app/page-share.tsx
 #: apps/web/src/components/pages/SharePopover.tsx
@@ -3129,6 +3150,11 @@ msgstr "Templat bot"
 msgid "Bot to ask"
 msgstr "Bot yang ditanya"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Bot token"
+msgstr "Token bot"
+
 #: apps/web/src/pages/routines/routine-editor/model-settings.tsx
 msgid "Bot's model"
 msgstr "Model bot"
@@ -3831,6 +3857,11 @@ msgstr "Periksa"
 msgid "Check again"
 msgstr "Periksa lagi"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Check connection"
+msgstr "Periksa koneksi"
+
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
 msgid "Check every"
 msgstr "Periksa setiap"
@@ -3920,6 +3951,10 @@ msgstr "Checkout selesai"
 #: apps/web/src/pages/auth/Paywall.tsx
 msgid "Checkout link"
 msgstr "Tautan checkout"
+
+#: packages/i18n/src/clients/telegram.ts
+msgid "Chinese"
+msgstr "Bahasa Tionghoa"
 
 #: apps/web/src/pages/shell/meetings/meeting-calendar.tsx
 msgid "Choose"
@@ -4845,6 +4880,11 @@ msgstr "Menghubungkan…"
 msgid "Connection"
 msgstr "Koneksi"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Connection checked"
+msgstr "Koneksi telah diperiksa"
+
 #: apps/mobile/app/(settings)/model-settings.tsx
 msgid "Connection not found"
 msgstr "Koneksi tidak ditemukan"
@@ -5346,6 +5386,11 @@ msgstr "Tidak dapat terhubung"
 #: apps/web/src/pages/settings/MemorySettingsOverlay.tsx
 msgid "Could not connect {0}"
 msgstr "Tidak dapat menghubungkan {0}"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Could not connect Telegram"
+msgstr "Tidak dapat menghubungkan Telegram"
 
 #: apps/mobile/app/(settings)/model-connection.tsx
 #: apps/web/src/pages/model-settings/use-model-settings.ts
@@ -6078,6 +6123,10 @@ msgstr "Tidak dapat membuka pesan"
 #: apps/mobile/app/(settings)/model-connection.tsx
 msgid "Could not open security settings. Try again."
 msgstr "Tidak dapat membuka pengaturan keamanan. Coba lagi."
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+msgid "Could not open Telegram"
+msgstr "Tidak dapat membuka Telegram"
 
 #: apps/web/src/components/bot-templates/bot-templates-dialog.tsx
 msgid "Could not open the bot"
@@ -6851,6 +6900,11 @@ msgstr "Tidak dapat memperbarui rutinitas"
 #: apps/web/src/components/spaces/SpaceMembersSettings.tsx
 msgid "Could not update sharing"
 msgstr "Tidak dapat memperbarui pembagian"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Could not update Telegram"
+msgstr "Tidak dapat memperbarui pengaturan Telegram"
 
 #: apps/mobile/components/thread/thread-cart.ts
 #: apps/web/src/pages/shell/chat/chat-cart.tsx
@@ -7992,6 +8046,11 @@ msgstr "Putuskan koneksi kalender?"
 msgid "Disconnect Self-hosted"
 msgstr "Putuskan koneksi Self-hosted"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Disconnect Telegram?"
+msgstr "Putuskan koneksi Telegram?"
+
 #: apps/web/src/pages/settings/SpaceSettingOverrides.tsx
 msgid "Disconnect this Space's memory provider?"
 msgstr "Putuskan koneksi penyedia memori Ruang ini?"
@@ -8502,6 +8561,10 @@ msgstr "Berakhir hari ini"
 #: apps/web/src/pages/model-settings/providers-section.tsx
 msgid "Ends tomorrow"
 msgstr "Berakhir besok"
+
+#: packages/i18n/src/clients/telegram.ts
+msgid "English"
+msgstr "Bahasa Inggris"
 
 #: apps/web/src/pages/shell/composer/github-star-prompt.tsx
 msgid "Enjoying Rakazo?"
@@ -9198,6 +9261,11 @@ msgstr "Dari GitHub"
 msgid "Full access, nothing to pay"
 msgstr "Akses penuh, tanpa biaya"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Full activity"
+msgstr "Semua aktivitas"
+
 #: apps/mobile/components/vault/vault-item-editor.tsx
 #: apps/mobile/components/vault/vault-item-sheet.tsx
 #: apps/web/src/components/vault/VaultItemDetail.tsx
@@ -9259,6 +9327,11 @@ msgstr "Dapatkan satu bulan gratis untuk setiap teman yang memulai uji coba."
 #: apps/web/src/components/models/SubscriptionSignInSteps.tsx
 msgid "Get a new code"
 msgstr "Dapatkan kode baru"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Get a new link"
+msgstr "Dapatkan tautan baru"
 
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Get a setup link"
@@ -11206,6 +11279,11 @@ msgstr "Sebutan: {mentions}"
 msgid "Menu bar"
 msgstr "Bilah menu"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Menu language"
+msgstr "Bahasa menu"
+
 #: apps/mobile/app/(settings)/feedback/index.tsx
 #: apps/mobile/components/cards/OutgoingDraftCard.tsx
 #: apps/mobile/components/thread/thread-pins.ts
@@ -11832,6 +11910,11 @@ msgstr "Info masuk baru"
 #: apps/web/src/pages/shell/chat/chat-context.tsx
 msgid "New messages"
 msgstr "Pesan baru"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "New messages will stop syncing. Existing chats will stay."
+msgstr "Pesan baru tidak akan disinkronkan lagi. Obrolan yang sudah ada akan tetap tersimpan."
 
 #: apps/mobile/app/(settings)/ai-data-sharing.tsx
 msgid "New mobile actions won't send data to these services. Runs already in progress and routines keep going until you stop them."
@@ -12674,6 +12757,10 @@ msgstr "pada tanggal {day} pukul {time}"
 msgid "On hold · {clock}"
 msgstr "Ditahan · {clock}"
 
+#: packages/i18n/src/clients/telegram.ts
+msgid "On request"
+msgstr "Jika diminta"
+
 #: packages/i18n/src/cron.ts
 msgid "on the 1st at {time}"
 msgstr "pada tanggal 1 pukul {time}"
@@ -12737,6 +12824,11 @@ msgstr "Hanya saya"
 #: apps/mobile/app/(settings)/organization/integrations.tsx
 msgid "Only owners and admins can view integrations."
 msgstr "Hanya pemilik dan admin yang dapat melihat integrasi."
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Only pair if this code matches your private Telegram chat."
+msgstr "Pasangkan hanya jika kode ini sama dengan kode di obrolan pribadi Anda di Telegram."
 
 #: apps/mobile/components/thread/routine-event-row.tsx
 #: apps/web/src/pages/shell/chat/routine-event-row.tsx
@@ -12958,6 +13050,11 @@ msgstr "Buka Pengaturan Sistem"
 #: apps/web/src/pages/space/Board.tsx
 msgid "Open tasks"
 msgstr "Tugas terbuka"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Open Telegram"
+msgstr "Buka Telegram"
 
 #: packages/i18n/src/products/cart-checkout.ts
 msgid "Open the chat composer before checking out."
@@ -13299,10 +13396,25 @@ msgstr "Pasangkan"
 msgid "Pair a phone"
 msgstr "Pasangkan ponsel"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+#: packages/i18n/src/clients/telegram.ts
+msgid "Pair again"
+msgstr "Pasangkan ulang"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Pair my account"
+msgstr "Pasangkan akun saya"
+
 #: apps/web/src/components/computers/PhonePairingSettings.tsx
 #: apps/web/src/pages/settings/settings-nav.ts
 msgid "Pair phone"
 msgstr "Pasangkan ponsel"
+
+#: packages/i18n/src/clients/telegram.ts
+msgid "Pair Telegram again?"
+msgstr "Pasangkan ulang Telegram?"
 
 #: apps/web/src/pages/shell/bots/browser-routing-setting.tsx
 msgid "Pair this computer in Computers settings first."
@@ -13772,6 +13884,11 @@ msgstr "Menyiapkan transkrip…"
 #: apps/web/src/pages/settings/PointShortcut.tsx
 msgid "Press keys…"
 msgstr "Tekan tombol…"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Press Start in Telegram, then come back to check the code. The link expires in five minutes."
+msgstr "Tekan Mulai di Telegram, lalu kembali ke sini untuk memeriksa kode. Tautan akan kedaluwarsa dalam lima menit."
 
 #: apps/web/src/pages/settings/PointShortcut.tsx
 msgid "Press the new shortcut, or Esc to cancel"
@@ -14749,6 +14866,10 @@ msgstr "Diperpanjang {day}"
 msgid "Reopen"
 msgstr "Buka kembali"
 
+#: apps/web/src/telegram/TelegramLaunch.tsx
+msgid "Reopen Rakazo from your paired Telegram bot"
+msgstr "Buka kembali Rakazo dari bot Telegram yang sudah Anda pasangkan"
+
 #: apps/mobile/lib/pages/page-widget.tsx
 msgid "Reopen the page and try again."
 msgstr "Buka kembali halaman dan coba lagi."
@@ -14807,6 +14928,11 @@ msgstr "Ganti isi {0} dengan “{1}”?"
 msgid "Replace the default model?"
 msgstr "Ganti model default?"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Replace token"
+msgstr "Ganti token"
+
 #. placeholder {0}: block.replaces.origin
 #. placeholder {0}: initial.replacedSite
 #: apps/web/src/components/messages/SecretAskCard.tsx
@@ -14818,6 +14944,11 @@ msgstr "Mengganti info masuk yang disimpan untuk {0}"
 #: apps/mobile/components/thread/ask-block.tsx
 msgid "Replaces the login saved for {site}"
 msgstr "Mengganti info masuk yang disimpan untuk {site}"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Replacing the token disconnects this bot and its groups. Pair again to resume."
+msgstr "Mengganti token akan memutuskan koneksi bot ini dan grupnya. Pasangkan ulang untuk melanjutkan."
 
 #: apps/web/src/components/messages/CodeModeActivity.tsx
 msgid "Replay"
@@ -16756,6 +16887,11 @@ msgstr "Rahasia penandatanganan"
 msgid "Silence notifications"
 msgstr "Bisukan notifikasi"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Silent notifications"
+msgstr "Notifikasi tanpa suara"
+
 #: apps/mobile/components/vault/credential-provider-sheets.tsx
 #: apps/mobile/components/vault/vault-item-editor.tsx
 #: apps/mobile/components/vault/vault-item-sheet.tsx
@@ -17490,6 +17626,11 @@ msgstr "Beralih…"
 msgid "Sync failed"
 msgstr "Sinkronisasi gagal"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Sync name and photo"
+msgstr "Sinkronkan nama dan foto"
+
 #: apps/web/src/pages/settings/SpaceBrowserSyncSetting.tsx
 msgid "Synced sessions"
 msgstr "Sesi yang disinkronkan"
@@ -17579,6 +17720,15 @@ msgstr "Komputer Tim"
 #: apps/mobile/components/cards/run-error-sheet.tsx
 msgid "Technical details"
 msgstr "Detail teknis"
+
+#: packages/i18n/src/clients/telegram.ts
+msgid "Telegram is unreachable. Reconnecting…"
+msgstr "Telegram tidak dapat dijangkau. Menghubungkan ulang…"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Telegram profile updated"
+msgstr "Profil Telegram diperbarui"
 
 #: apps/web/src/components/computers/ComputerProviderSettings.tsx
 msgid "Template"
@@ -17697,6 +17847,10 @@ msgstr "Panggilan berakhir karena suaranya terputus."
 #: apps/web/src/components/phone-calls/PhoneCallCard.tsx
 msgid "The caller needs:"
 msgstr "Pemanggil memerlukan:"
+
+#: packages/i18n/src/clients/telegram.ts
+msgid "The chat changed. Pair this bot again."
+msgstr "Obrolan berubah. Pasangkan ulang bot ini."
 
 #: apps/web/src/components/computers/ComputerHomeVersions.tsx
 msgid "The computer gets the files from the chosen time when it next starts. Its current files stay restorable."
@@ -17839,6 +17993,10 @@ msgstr "Lingkungan server mengatur klien ini hingga Anda menambahkannya di sini.
 #: apps/web/src/components/pages/SharePopover.tsx
 msgid "The shared link stops working"
 msgstr "Tautan yang dibagikan berhenti berfungsi"
+
+#: packages/i18n/src/clients/telegram.ts
+msgid "The Telegram menu hasn’t synced yet. Send /menu in the private chat."
+msgstr "Menu Telegram belum disinkronkan. Kirim /menu di obrolan pribadi."
 
 #: apps/mobile/app/meeting-transcript.tsx
 #: apps/web/src/pages/shell/meetings/meeting-transcript.tsx
@@ -18074,6 +18232,10 @@ msgstr "Draf ini akan hilang jika Anda memulai ulang aplikasi."
 #: packages/i18n/src/user-error.ts
 msgid "This email already has an account. Sign in the way you did before, then link this sign-in method in settings."
 msgstr "Email ini sudah memiliki akun. Masuk dengan cara yang sama seperti sebelumnya, lalu tautkan metode masuk ini di pengaturan."
+
+#: packages/i18n/src/clients/telegram.ts
+msgid "This ends the current Mini App sign-in and unlinks groups. The bot token and chat history will stay."
+msgstr "Tindakan ini akan mengakhiri sesi Mini App saat ini dan memutuskan tautan grup. Token bot dan riwayat obrolan akan tetap tersimpan."
 
 #: packages/i18n/src/bots/agent-import-errors.ts
 msgid "This export is newer than Rakazo can read. Update Rakazo and try again."
@@ -18468,6 +18630,10 @@ msgstr "Hari ini"
 msgid "Toggle sidebar"
 msgstr "Alihkan bilah sisi"
 
+#: packages/i18n/src/clients/telegram.ts
+msgid "Token expired. Replace it with a new token from BotFather."
+msgstr "Token sudah kedaluwarsa. Ganti dengan token baru dari BotFather."
+
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
 msgid "Tokens"
 msgstr "Token"
@@ -18816,6 +18982,10 @@ msgstr "Tidak tersedia"
 msgid "Unavailable organization model"
 msgstr "Model organisasi tidak tersedia"
 
+#: packages/i18n/src/clients/telegram.ts
+msgid "Unblock the bot in Telegram, then check the connection."
+msgstr "Buka blokir bot di Telegram, lalu periksa koneksi."
+
 #: apps/mobile/components/cards/change-undo.tsx
 #: apps/mobile/components/media/image-markup.tsx
 #: apps/web/src/components/messages/AskCard.tsx
@@ -18841,6 +19011,13 @@ msgstr "Unit"
 #: apps/web/src/pages/settings/MessagingSettingsPanel.tsx
 msgid "Unlink"
 msgstr "Putuskan tautan"
+
+#. placeholder {0}: action.name
+#. placeholder {0}: ask.name
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Unlink {0}?"
+msgstr "Putuskan tautan {0}?"
 
 #: apps/mobile/app/(settings)/account.tsx
 #: apps/web/src/pages/settings/UsageSettingsPanel.tsx
@@ -19009,6 +19186,11 @@ msgstr "Pembaruan diperlukan"
 #: apps/web/src/pages/auth/ServerUpdateSection.tsx
 msgid "Update server"
 msgstr "Perbarui server"
+
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Update the public Telegram name and photo?"
+msgstr "Perbarui nama dan foto yang ditampilkan untuk publik di Telegram?"
 
 #: apps/mobile/app/(settings)/vault.tsx
 #: apps/mobile/lib/api/api.ts
@@ -19225,6 +19407,10 @@ msgstr "Gunakan input terproteksi untuk kata sandi."
 #: apps/web/src/components/billing/ModelCredits.tsx
 msgid "Use Rakazo credits"
 msgstr "Gunakan kredit Rakazo"
+
+#: apps/web/src/telegram/TelegramLaunch.tsx
+msgid "Use regular sign-in"
+msgstr "Gunakan cara masuk biasa"
 
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
 msgid "Use Sessions"
@@ -19511,6 +19697,11 @@ msgstr "ID Suara"
 msgid "Voice provider"
 msgstr "Penyedia suara"
 
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Voice replies"
+msgstr "Balasan suara"
+
 #: apps/web/src/lib/calls/tts.ts
 msgid "Voice request timed out."
 msgstr "Permintaan suara habis waktu."
@@ -19546,6 +19737,10 @@ msgstr "Menunggu Chrome dipasangkan. Tempel kode koneksi di ekstensi Chrome."
 #: packages/i18n/src/meeting.ts
 msgid "Waiting for microphone audio…"
 msgstr "Menunggu audio mikrofon…"
+
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Waiting for pairing"
+msgstr "Menunggu pemasangan"
 
 #: apps/mobile/components/thread/ask-block.tsx
 msgid "Waiting for this bot’s response."
