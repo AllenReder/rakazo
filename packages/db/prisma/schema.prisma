@@ -4356,6 +4356,7 @@ model TelegramClient {
   candidateId    String?
   candidateName  String?
   offset         Int      @default(0)
+  offsetAt       DateTime @default(now())
   lastError      String?
   muted          Boolean  @default(false)
   detailed       Boolean  @default(true)

@@ -171,6 +171,35 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("Telegram delivery", () => {
     ).toHaveLength(1);
   }, 30_000);
 
+  it("accepts the first lower update ID after a long absence and keeps its new cursor on restart", async () => {
+    const { app, botId, telegram } = fixture;
+    await received();
+    const offsetAt = new Date(Date.now() - 8 * 24 * 60 * 60_000);
+    await asSystem(app.prisma).telegramClient.update({
+      where: { botId },
+      data: { offset: 1_000_000, offsetAt },
+    });
+    telegram.updates.length = 0;
+    await fixture.restart();
+    const message = dm("back after a break", 367);
+    telegram.add({ message });
+    await received();
+    const current = await asSystem(fixture.app.prisma).telegramClient.findUniqueOrThrow({
+      where: { botId },
+    });
+    expect(current.offsetAt.getTime()).toBeGreaterThan(offsetAt.getTime());
+    await fixture.restart();
+    telegram.add({ message: dm("/status", 368) });
+    await received();
+    const history = await rpc("threads/get", { botId });
+    expect(
+      history.messages.filter(
+        (m) =>
+          m.role === "user" && m.blocks.some((b) => b.kind === "text" && b.text === message.text),
+      ),
+    ).toHaveLength(1);
+  });
+
   it("links the correct account, separates searches from prompts and marks the selected message read", async () => {
     const { telegram, botId, origin } = fixture;
     const client = await rpc("telegramClient/get", { botId });

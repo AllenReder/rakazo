@@ -236,7 +236,9 @@ async function connect(
               ...identity,
               ciphertext: record.ciphertext,
               ...pair,
-              offset: current?.telegramBotId === identity.telegramBotId ? current.offset : 0,
+              ...(current?.telegramBotId === identity.telegramBotId
+                ? { offset: current.offset, offsetAt: current.offsetAt }
+                : {}),
               language: input.language ?? current?.language ?? "zh",
               voice: current?.voice,
               muted: current?.muted,

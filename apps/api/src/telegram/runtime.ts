@@ -235,6 +235,7 @@ async function runClient(server: Server, entry: RunningClient, signal: AbortSign
           });
           if (!current || stop.aborted) return;
           client.offset = current.offset;
+          client.offsetAt = current.offsetAt;
           // The last lease holder may have committed a later cursor. A concurrent
           // roster event wins over this read if the desired routes changed during it.
           if (entry.routes === observed) entry.routes = current.routes;
@@ -349,8 +350,11 @@ async function poll(
         });
         pruneAt = Date.now() + 60 * 60_000;
       }
+      // Telegram retains updates for 24 hours and can pick a lower ID after a week
+      // of inactivity. After two days there is nothing left for the old offset to confirm.
+      const offset = Date.now() - client.offsetAt.getTime() > 48 * 60 * 60_000 ? 0 : client.offset;
       const updates = await api.call("getUpdates", {
-        offset: client.offset,
+        offset,
         timeout: 30,
         limit: 80,
         allowed_updates: types,
@@ -365,7 +369,7 @@ async function poll(
         // Do not acknowledge an incomplete album until its tail is durable.
         await abortableDelay(440, signal);
         const joined = await api.call("getUpdates", {
-          offset: client.offset,
+          offset,
           timeout: 0,
           limit: 100,
           allowed_updates: types,
@@ -400,13 +404,13 @@ async function poll(
         // Only advance past a contiguous, handled prefix, even with interleaved albums.
         for (const update of batch) handled.add(update);
         while (next < updates.length && handled.has(updates[next]!)) next++;
-        const offset = updates[next - 1]!.update_id + 1;
+        const progress = { offset: updates[next - 1]!.update_id + 1, offsetAt: new Date() };
         const saved = await deps.prisma.telegramClient.updateMany({
           where: { id: client.id, offset: client.offset },
-          data: { offset },
+          data: progress,
         });
         if (!saved.count) return;
-        client.offset = offset;
+        Object.assign(client, progress);
       }
       failures = 0;
     } catch (error) {
