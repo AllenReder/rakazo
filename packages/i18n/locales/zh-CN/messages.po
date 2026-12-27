@@ -6921,10 +6921,6 @@ msgstr "无法更新购物车"
 msgid "Could not update the default memory scope"
 msgstr "无法更新默认记忆范围"
 
-#: packages/i18n/src/clients/telegram.ts
-msgid "Could not update the Telegram menu. Check the connection."
-msgstr "无法更新 Telegram 菜单，请检查连接。"
-
 #: apps/mobile/lib/pages/page-widget.tsx
 msgid "Could not update the widget"
 msgstr "无法更新小组件"
@@ -18003,6 +17999,10 @@ msgstr "在你于此处添加客户端之前，这些客户端由服务器的环
 #: apps/web/src/components/pages/SharePopover.tsx
 msgid "The shared link stops working"
 msgstr "共享链接将失效"
+
+#: packages/i18n/src/clients/telegram.ts
+msgid "The Telegram menu hasn’t synced yet. Send /menu in the private chat."
+msgstr "Telegram 菜单尚未同步。请在私聊中发送 /menu。"
 
 #: apps/mobile/app/meeting-transcript.tsx
 #: apps/web/src/pages/shell/meetings/meeting-transcript.tsx

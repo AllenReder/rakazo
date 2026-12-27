@@ -88,6 +88,7 @@ type Results = {
   setMyCommands: true;
   deleteMyCommands: true;
   setChatMenuButton: true;
+  getChatMenuButton: { type: string; text?: string; web_app?: { url: string } };
   setMyName: true;
   setMyProfilePhoto: true;
   sendPhoto: TelegramMessage;

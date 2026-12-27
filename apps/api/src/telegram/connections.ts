@@ -371,6 +371,7 @@ export function telegramClientRoutes({ deps, authed }: RouterContext) {
                     await clientApi(deps, client, signal),
                     client,
                     deps.env.webOrigin,
+                    true,
                   );
                 } catch {
                   lastError = "menu";

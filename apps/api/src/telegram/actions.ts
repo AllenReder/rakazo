@@ -17,6 +17,7 @@ import { bindGroup, createGroup, groupMenu, guardGroup, linkedGroupCard } from "
 import { history, historyItem, search } from "./history.js";
 import { speak } from "./media.js";
 import {
+  back,
   botDirectory,
   helpCard,
   home,
@@ -503,11 +504,18 @@ export async function perform(chat: Chat, action: Action, nonce: string, edit?: 
         text: t("请重新打开群聊设置。", "Reopen group settings."),
         rows: [[button(t("已连接的群聊", "Linked groups"), "groups")]],
       });
-    case "computer":
+    case "computer": {
+      const open = openButton(chat, t("打开电脑", "Open computer"), "computer");
       return show({
-        text: t("助手电脑", "Computer"),
-        rows: [openButton(chat, t("打开电脑", "Open computer"), "computer")],
+        text: open.length
+          ? t("助手电脑", "Computer")
+          : t(
+              "请在 Web 或桌面端打开助手电脑。Mini App 需要 HTTPS 地址。",
+              "Open the computer on web or desktop. The Mini App needs an HTTPS address.",
+            ),
+        rows: [open, back(chat)],
       });
+    }
     default:
       break;
   }

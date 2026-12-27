@@ -39,6 +39,7 @@ export class FakeTelegram {
   publicChat = false;
   admin = identity;
   webhook = "";
+  menuUnavailable = false;
   readonly files = new Map<string, Buffer>();
   readonly uploads: { method: string; name: string; bytes: Buffer; chatId: string }[] = [];
   downloads = 0;
@@ -126,6 +127,12 @@ export class FakeTelegram {
         is_bot: true,
       });
     if (method === "getWebhookInfo") return send({ url: this.webhook });
+    if (method === "getChatMenuButton") {
+      const menu = this.requests.findLast(
+        (r) => r.method === "setChatMenuButton" && r.chat_id === args.chat_id,
+      );
+      return send(this.menuUnavailable ? { type: "commands" } : menu?.menu_button);
+    }
     if (method === "getChat")
       return send({ ...room, ...(this.publicChat ? { username: "ExampleGroup" } : {}) });
     if (method === "getChatMemberCount") return send(this.count);

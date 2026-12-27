@@ -120,8 +120,8 @@ export async function startTelegramClients(server: Server, shutdown: AbortSignal
       const previous = active.get(client.id);
       if (previous && previous.client.ownerId === client.ownerId) {
         // Do not interrupt a private reply or the action that connected a group.
-        const { detailed, muted, voice, language, username } = client;
-        Object.assign(previous.client, { detailed, muted, voice, language, username });
+        const { detailed, muted, voice, language, username, lastError } = client;
+        Object.assign(previous.client, { detailed, muted, voice, language, username, lastError });
         previous.routes = routes;
         previous.changed?.();
         continue;
@@ -243,6 +243,26 @@ async function runClient(server: Server, entry: RunningClient, signal: AbortSign
           const pending = new Set<Promise<void>>();
           let language: string | undefined;
           let setup = Promise.resolve();
+          let checkingMenu = false;
+          const checkMenu = () => {
+            if (checkingMenu || stop.aborted || !client.ownerId || client.lastError !== "menu")
+              return;
+            // Telegram can still return the previous button for over a minute after a
+            // successful write. Give it time to propagate, then repair once on this lease.
+            checkingMenu = true;
+            const recheck = abortableDelay(120_000, stop).then(async () => {
+              if (stop.aborted || client.lastError !== "menu") return;
+              setup = setup.then(() => configureBot(receiver, true));
+              await setup;
+            });
+            track(
+              pending,
+              recheck.finally(() => {
+                checkingMenu = false;
+              }),
+              stop,
+            );
+          };
           entry.changed = () => {
             if (stop.aborted) return;
             const routes = entry.routes.filter((r) => !r.paused);
@@ -261,8 +281,8 @@ async function runClient(server: Server, entry: RunningClient, signal: AbortSign
             }
             if (client.ownerId && client.language !== language) {
               language = client.language;
-              setup = setup.then(() => configureBot(receiver));
-            }
+              setup = setup.then(() => configureBot(receiver)).then(checkMenu);
+            } else checkMenu();
           };
           try {
             entry.changed();

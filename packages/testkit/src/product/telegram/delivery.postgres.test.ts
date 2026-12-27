@@ -650,6 +650,30 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("Telegram delivery", () => {
     expect((await rpc("telegramClient/get", { botId }))?.id).toBe(link.id);
   }, 30000);
 
+  it("checks the paired menu even after a successful write and keeps a working chat link while Telegram shows commands", async () => {
+    const { telegram, botId } = fixture;
+    const config = await rpc("telegramClient/get", { botId });
+    const refresh = () =>
+      rpc("telegramClient/update", {
+        botId,
+        clientId: config!.id,
+        action: { kind: "refresh" },
+      });
+    telegram.menuUnavailable = true;
+    expect((await refresh())?.issue).toBe("menu");
+    const start = telegram.requests.length;
+    telegram.add({ message: dm("/app", 899) });
+    await received();
+    const link = telegram.requests
+      .slice(start)
+      .flatMap((r) => r.reply_markup?.inline_keyboard?.flat() ?? [])
+      .map((b) => b.web_app?.url)
+      .find((url) => url && new URL(url).searchParams.get("open") === "chat");
+    expect(new URL(link!).searchParams.get("client")).toBe(config!.id);
+    telegram.menuUnavailable = false;
+    expect((await refresh())?.issue).toBeNull();
+  });
+
   it("applies notification preferences to the existing receiver without taking out a new lease or re-registering its menu", async () => {
     const { telegram, botId } = fixture;
     const menuChanges = () =>

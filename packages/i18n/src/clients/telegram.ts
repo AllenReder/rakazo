@@ -14,7 +14,7 @@ export function telegramIssue(issue: TelegramClientStatus["issue"] | undefined) 
     case "moved":
       return t`The chat changed. Pair this bot again.`;
     case "menu":
-      return t`Could not update the Telegram menu. Check the connection.`;
+      return t`The Telegram menu hasn’t synced yet. Send /menu in the private chat.`;
     default:
       return null;
   }

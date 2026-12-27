@@ -10,7 +10,6 @@ import { IsolationError } from "@rakazo/db";
 import { bestEffort, getLogger } from "@rakazo/logging";
 import { perform, protectInput, replyToQuestion, stopRun } from "./actions.js";
 import { menu, setPrivateMenu } from "./bot-menu.js";
-import type { Command } from "./cards.js";
 import {
   deliverCard,
   groupJump,
@@ -35,13 +34,13 @@ import type { Chat, Receiver } from "./session.js";
 import { compact, isPrivateOwner, label, openChat } from "./session.js";
 import { confirmedShare, offerShare } from "./shares.js";
 
-export async function configureBot(receiver: Receiver) {
+export async function configureBot(receiver: Receiver, verifyMenu = false) {
   const { client, api, signal } = receiver;
   try {
     const chat = await privateChat(receiver);
     if (!chat) return;
     try {
-      await setPrivateMenu(api, client, chat.deps.env.webOrigin);
+      await setPrivateMenu(api, client, chat.deps.env.webOrigin, verifyMenu);
       if (client.lastError === "menu") await issue(receiver, null);
     } catch {
       if (!signal.aborted) await bestEffort("Telegram menu status", issue(receiver, "menu"));
@@ -174,21 +173,11 @@ async function incomingMessage(chat: Chat, messages: TelegramMessage[], confirme
       if (command.name === "react" && replyId) return pickReaction(chat, reply, replyId);
       return perform(chat, { command: command.name, id: reply }, nonce);
     }
-    if (
-      [
-        ...menu.map(([name]) => String(name)),
-        "bots",
-        "alerts",
-        "pins",
-        "groups",
-        "computer",
-        "thinking",
-        "export",
-      ].includes(command.name)
-    ) {
+    const selected = menu.find(([name]) => name === command.name)?.[0];
+    if (selected && selected !== "menu") {
       return perform(
         chat,
-        { command: command.name as Command, value: command.args.slice(0, SEARCH_QUERY_MAX_LENGTH) },
+        { command: selected, value: command.args.slice(0, SEARCH_QUERY_MAX_LENGTH) },
         nonce,
       );
     }
