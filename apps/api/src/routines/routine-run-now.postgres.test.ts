@@ -330,6 +330,28 @@ describe.skipIf(!enabled)("Run now (API, PostgreSQL)", () => {
     ).toBe(0);
   });
 
+  it("reuses a manual run after model fallback only for the same delivery group", async () => {
+    const first = await group("First");
+    const second = await group("Second");
+    const deliverTo = (groupId: string) =>
+      api().update({ routineId, resultDelivery: { originalChat: false, groupIds: [groupId] } });
+    await system.routine.update({
+      where: { id: routineId },
+      data: { modelProvider: "example", modelId: "preferred" },
+    });
+    await deliverTo(first.id);
+    const original = await runNow();
+    await system.run.update({
+      where: { id: original },
+      data: { modelId: "backup", modelPinned: false },
+    });
+    expect(await runNow()).toBe(original);
+    await deliverTo(second.id);
+    const redirected = await runNow();
+    expect(redirected).not.toBe(original);
+    expect(await runNow()).toBe(redirected);
+  });
+
   it("starts one run for nine presses in a row", async () => {
     const runIds = new Set<string>();
     for (let press = 0; press < 9; press += 1) runIds.add(await runNow());

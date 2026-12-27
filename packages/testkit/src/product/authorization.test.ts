@@ -765,6 +765,7 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["memory/setDefaultScope"],
       ["memory/disconnectProvider"],
       ["routines/list", { botId: "missing-bot" }],
+      ["routines/deliveryGroups", { botId: "missing-bot" }],
       [
         "routines/stopRun",
         { botId: "missing-bot", routineId: "missing-routine", runId: "missing-run" },
@@ -1339,6 +1340,7 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["computer/preview", { botId: ownerBot.id }],
       ["computer/heartbeat", { botId: ownerBot.id }],
       ["routines/list", { botId: ownerBot.id }],
+      ["routines/deliveryGroups", { botId: ownerBot.id }],
       [
         "routines/stopRun",
         { botId: ownerBot.id, routineId: "missing-routine", runId: "missing-run" },
