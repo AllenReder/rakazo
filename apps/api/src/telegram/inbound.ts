@@ -24,6 +24,7 @@ import {
 import { confirmationCode, digest, settingsChanged } from "./connections.js";
 import { applyCorrection, offerCorrection } from "./edits.js";
 import { quotedFile } from "./files.js";
+import { finishGroupPicker } from "./group-picker.js";
 import { groupChat } from "./group-roster.js";
 import { groupAllowed, groupMentions, offerGroups, pauseGroup, privateChat } from "./groups.js";
 import { fileUnavailable, importMedia, mediaIn } from "./media.js";
@@ -348,7 +349,8 @@ export async function receiveUpdates(receiver: Receiver, batch: ClientUpdate[]) 
     groupChat(source) &&
     (command?.name === "bind" || (command?.name === "start" && command.args === "rakazo"))
   ) {
-    await offerGroups(receiver, source);
+    const chat = await privateChat(receiver);
+    if (chat) await offerGroups(chat, String(source.id));
     return;
   }
   const route = await deps.prisma.telegramRoute.findFirst({
@@ -366,6 +368,12 @@ export async function receiveUpdates(receiver: Receiver, batch: ClientUpdate[]) 
   const chat = await openChat(receiver, route);
   try {
     if (query) return await callback(chat, query);
+    if (
+      first.message &&
+      !route.groupId &&
+      (first.message.chat_shared || command?.name === "cancel")
+    )
+      return await finishGroupPicker(chat, first.message.chat_shared);
     if (first.edited_message) {
       await offerCorrection(chat, first.edited_message);
       return;

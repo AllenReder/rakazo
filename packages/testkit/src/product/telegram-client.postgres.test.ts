@@ -252,6 +252,97 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("personal Telegram client", () => 
     });
   });
 
+  it("accepts only the latest private group pick, verifies the actual roster and waits for a second confirmation", async () => {
+    const buddy = await rpc("bots/create", {
+      name: "Scout",
+      instructions: "",
+      description: "",
+      notifyOnFinish: true,
+    });
+    await discardBotIntroRun(app, cookie, buddy.id);
+    const group = await rpc("groups/create", { name: "Maps", botIds: [botId, buddy.id] });
+    await rpc("telegramClient/update", await requestPairing(botId, telegram));
+    await rpc("telegramClient/update", await requestPairing(buddy.id, second));
+    let seq = 150;
+    const status = () => rpc("telegramClient/get", { botId });
+    const received = () =>
+      vi.waitFor(async () => {
+        const link = await asSystem(app.prisma).telegramClient.findUniqueOrThrow({
+          where: { botId },
+        });
+        expect(link.offset).toBe(telegram.updates.length + 1);
+      }, wait);
+    const tap = (label: string) => {
+      const card = telegram.requests.findLast((r) =>
+        r.reply_markup?.inline_keyboard?.flat().some((b) => b.text === label),
+      )!;
+      const data = card
+        .reply_markup!.inline_keyboard.flat()
+        .find((b) => b.text === label)!.callback_data;
+      telegram.add({
+        callback_query: {
+          id: `group-${seq++}`,
+          from: user(owner),
+          data,
+          message: dm("groups", card.message_id),
+        },
+      });
+    };
+    const pick = async () => {
+      const n = telegram.requests.length;
+      tap("Choose existing group");
+      await received();
+      const prompt = telegram.requests.slice(n).find((r) => r.reply_markup?.keyboard);
+      expect(prompt?.chat_id).toBe(String(owner));
+      return prompt!.reply_markup!.keyboard![0]![0]!.request_chat!.request_id;
+    };
+    const share = async (request_id: number, from = owner) => {
+      const n = telegram.requests.length;
+      telegram.add({
+        message: {
+          ...dm("", seq++, from),
+          text: undefined,
+          chat_shared: { request_id, chat_id: room.id, title: "unverified" },
+        },
+      });
+      await received();
+      return telegram.requests.slice(n);
+    };
+    const review = (items: FakeTelegram["requests"]) =>
+      items.find((r) => r.reply_markup?.inline_keyboard?.flat().some((b) => b.text === group.name));
+    telegram.add({ message: dm("/groups", seq++) });
+    await received();
+    const cancelled = await pick();
+    telegram.add({ message: dm("/cancel", seq++) });
+    await received();
+    expect(telegram.requests.at(-1)?.reply_markup?.remove_keyboard).toBe(true);
+    expect(review(await share(cancelled))).toBeUndefined();
+    const expired = await pick();
+    const expiredCount = await asSystem(app.prisma).telegramAction.updateMany({
+      where: { clientId: (await status())!.id, payload: { equals: { requestId: expired } } },
+      data: { expiresAt: new Date(0) },
+    });
+    expect(expiredCount.count).toBe(1);
+    expect(review(await share(expired))).toBeUndefined();
+    const old = await pick();
+    const current = await pick();
+    expect(review(await share(old))).toBeUndefined();
+    expect(review(await share(current, other))).toBeUndefined();
+    telegram.publicChat = true;
+    expect(review(await share(current))).toBeUndefined();
+    telegram.publicChat = false;
+    const accepted = await pick();
+    const card = review(await share(accepted));
+    expect(card?.text).toContain(room.title);
+    expect(card?.text).not.toContain("unverified");
+    expect(review(await share(accepted))).toBeUndefined();
+    expect((await status())?.groups).toEqual([]);
+    expect(telegram.requests.some((r) => r.chat_id === String(room.id))).toBe(false);
+    tap(group.name);
+    await received();
+    expect((await status())?.groups).toEqual([{ id: group.id, name: group.name, paused: false }]);
+  }, 30000);
+
   it("routes a private group once, preserves each sender and pauses before a changed roster receives anything", async () => {
     const companion = await rpc("bots/create", {
       name: "Buddy",

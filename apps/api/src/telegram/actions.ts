@@ -13,6 +13,7 @@ import { button, openButton, remember, showCard } from "./cards.js";
 import { chatSettings } from "./chat-settings.js";
 import { settingsChanged } from "./connections.js";
 import { downloadFile, files, fileVersions } from "./files.js";
+import { requestGroup } from "./group-picker.js";
 import { bindGroup, createGroup, groupMenu, guardGroup, linkedGroupCard } from "./groups.js";
 import { history, historyItem, search } from "./history.js";
 import { speak } from "./media.js";
@@ -450,12 +451,17 @@ export async function perform(chat: Chat, action: Action, nonce: string, edit?: 
       await show(settingsCard(chat));
       return settingsChanged(deps, client.userId, true);
     }
+    case "pickGroup":
+      return requestGroup(chat);
     case "groups": {
       const status = await rpc.telegramClient.get({ botId });
       return show({
         text: status?.groups.length
           ? t("已连接的群聊", "Linked groups")
-          : t("在私人群内发送 /bind 连接群聊。", "Send /bind in a private group to connect it."),
+          : t(
+              "私人群需要你和 2–10 个已配对的助手。",
+              "A private group needs you and 2–10 paired bots.",
+            ),
         rows: [
           ...pageOf(
             chat,
@@ -468,6 +474,7 @@ export async function perform(chat: Chat, action: Action, nonce: string, edit?: 
               ),
             ]) ?? [],
           ),
+          [button(t("选择已有群", "Choose existing group"), "pickGroup")],
           [
             {
               text: t("添加到私人群", "Add to a private group"),

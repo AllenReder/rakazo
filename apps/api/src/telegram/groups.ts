@@ -1,5 +1,5 @@
 import { advisoryLock } from "@rakazo/adapters";
-import type { TelegramChat, TelegramMessage } from "@rakazo/adapters/telegram-client";
+import type { TelegramMessage } from "@rakazo/adapters/telegram-client";
 import { telegramMentions } from "@rakazo/adapters/telegram-client";
 import { IsolationError, runAsTenant } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
@@ -7,7 +7,7 @@ import type { Card } from "./cards.js";
 import { button, openButton, showCard } from "./cards.js";
 import type { Connection, Route } from "./connections.js";
 import { clientApi, digest, settingsChanged } from "./connections.js";
-import { discoverGroup, groupChat, verifyRoster } from "./group-roster.js";
+import { discoverGroup, verifyRoster } from "./group-roster.js";
 import type { Chat, Receiver } from "./session.js";
 import { authorizedActor, openChat } from "./session.js";
 
@@ -125,13 +125,10 @@ async function mismatch(chat: Chat, edit?: number) {
 }
 
 /** Group names, the membership list and the confirmation always stay in the private chat. */
-export async function offerGroups(receiver: Receiver, group: TelegramChat) {
-  const chat = await privateChat(receiver);
-  if (!chat || !groupChat(group)) return;
+export async function offerGroups(chat: Chat, chatId: string, edit?: number) {
   const { t } = chat;
-  const chatId = String(group.id);
   const room = await discoverGroup(chat, chatId);
-  if (!room?.name) return mismatch(chat);
+  if (!room?.name) return mismatch(chat, edit);
   const ids = new Set(room.bots.map((c) => c.botId));
   const choices = (await chat.rpc.groups.list()).filter(
     (g) => g.members.length === ids.size && g.members.every((m) => ids.has(m.botId)),
@@ -149,23 +146,27 @@ export async function offerGroups(receiver: Receiver, group: TelegramChat) {
         "primary",
       ),
     ]);
-  await showCard(chat, {
-    text: [
-      t(`「${room.name}」`, `“${room.name}”`),
-      room.bots.map((b) => b.bot.name).join(" · "),
-      choices.length
-        ? t(
-            "选择要同步的群聊。只同步连接后的新消息。",
-            "Choose a chat to sync. Only new messages will be shared.",
-          )
-        : t(
-            "在 Rakazo 新建同名群聊并同步之后的新消息？",
-            "Create a matching Rakazo group and sync new messages?",
-          ),
-    ].join("\n\n"),
-    rows,
-    protect: true,
-  });
+  await showCard(
+    chat,
+    {
+      text: [
+        t(`「${room.name}」`, `“${room.name}”`),
+        room.bots.map((b) => b.bot.name).join(" · "),
+        choices.length
+          ? t(
+              "选择要同步的群聊。只同步连接后的新消息。",
+              "Choose a chat to sync. Only new messages will be shared.",
+            )
+          : t(
+              "在 Rakazo 新建同名群聊并同步之后的新消息？",
+              "Create a matching Rakazo group and sync new messages?",
+            ),
+      ].join("\n\n"),
+      rows,
+      protect: true,
+    },
+    edit,
+  );
 }
 
 export async function createGroup(chat: Chat, expected: string, chatId: string, edit?: number) {

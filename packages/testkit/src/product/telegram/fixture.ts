@@ -61,6 +61,8 @@ export class FakeTelegram {
     reply_parameters?: { message_id: number };
     reply_markup?: {
       force_reply?: boolean;
+      keyboard?: { request_chat?: { request_id: number } }[][];
+      remove_keyboard?: boolean;
       inline_keyboard: {
         callback_data?: string;
         text: string;

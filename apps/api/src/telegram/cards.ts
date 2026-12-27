@@ -27,6 +27,7 @@ const actionSchema = z.object({
     "pinChat",
     "snooze",
     "groups",
+    "pickGroup",
     "linkedGroup",
     "model",
     "thinking",

@@ -12,7 +12,10 @@ import { draftPreview, readRichText, richMarkdown } from "./rich-messages.js";
 import { telegramPayloads } from "./telegram-messaging.js";
 
 export type { TelegramChat, TelegramUser };
-export type TelegramMessage = WireMessage & { quote?: { text: string; position: number } };
+export type TelegramMessage = WireMessage & {
+  quote?: { text: string; position: number };
+  chat_shared?: { request_id: number; chat_id: number };
+};
 
 /** Entity positions refer to the original UTF-16 string. Formatting a nested span
  * separately would shift the surrounding span and can cut off a link or code block. */
