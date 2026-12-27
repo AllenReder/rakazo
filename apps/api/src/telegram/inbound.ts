@@ -33,6 +33,8 @@ import { asReaction, pickReaction, reactTo } from "./reactions.js";
 import { issue } from "./runtime.js";
 import type { Chat, Receiver } from "./session.js";
 import { compact, isPrivateOwner, label, openChat } from "./session.js";
+import { confirmedShare, offerShare } from "./shares.js";
+
 export async function configureBot(receiver: Receiver) {
   const { client, api, signal } = receiver;
   try {
@@ -152,13 +154,13 @@ function receivedNonce(routeId: string, message: TelegramMessage) {
   return `telegram-${digest(JSON.stringify([routeId, message.chat.id, message.media_group_id ?? message.message_id]))}`;
 }
 
-async function incomingMessage(chat: Chat, messages: TelegramMessage[]) {
+async function incomingMessage(chat: Chat, messages: TelegramMessage[], confirmedReply?: string) {
   const { client, t, rpc, route } = chat;
   const message = messages[0]!;
   const command = commandOf(message, client.username);
   const nonce = receivedNonce(route.id, message);
   const replyId = message.reply_to_message?.message_id;
-  const reply = replyId ? await linkedMessage(chat, replyId) : undefined;
+  const reply = replyId ? await linkedMessage(chat, replyId) : confirmedReply;
   if (command) {
     if (command.name === "other") return;
     if (command.name === "start" || command.name === "menu") return startLink(chat, command.args);
@@ -203,6 +205,7 @@ async function incomingMessage(chat: Chat, messages: TelegramMessage[]) {
     });
   }
   if (await protectInput(chat, reply)) return;
+  if (message.contact || message.venue || message.location) return offerShare(chat, message, reply);
   const captions = messages.map(telegramText).filter(Boolean);
   const replyText = message.text ?? captions[0];
   if (replyId && !reply && !library && replyText && !files.length) {
@@ -297,6 +300,11 @@ async function callback(chat: Chat, query: NonNullable<ClientUpdate["callback_qu
     }),
   );
   if (!ref || !valid || !query.message) return;
+  if (ref.action.command === "share" || ref.action.command === "cancelShare") {
+    const message = await confirmedShare(chat, ref.action, query.message);
+    if (message) await incomingMessage(chat, [message], ref.action.id);
+    return;
+  }
   if (ref.action.command === "correct" || ref.action.command === "skipEdit") {
     await applyCorrection(chat, ref.action, query.message);
     return;
@@ -402,7 +410,10 @@ export async function receiveUpdates(receiver: Receiver, batch: ClientUpdate[]) 
       !message.caption &&
       !message.rich_message &&
       !mediaIn(message).length &&
-      !message.sticker
+      !message.sticker &&
+      !message.contact &&
+      !message.location &&
+      !message.venue
     )
       return;
     await incomingMessage(

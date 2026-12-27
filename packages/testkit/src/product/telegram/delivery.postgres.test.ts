@@ -378,6 +378,64 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("Telegram delivery", () => {
     ).toBe(true);
   });
 
+  it("shares only confirmed contact fields and a single fixed place, never a live location or an edited card", async () => {
+    const { app, botId, telegram } = fixture;
+    const mine = async () =>
+      (await rpc("threads/get", { botId })).messages.filter((m) => m.role === "user");
+    const before = await mine();
+    const contact = {
+      first_name: "Sample",
+      phone_number: "+1 202 555 0138",
+      vcard: "NOTE:private-card-notes",
+      user_id: 543210,
+    };
+    const location = { latitude: 11.123, longitude: -23.456 };
+    const card = { ...dm("", 611), text: undefined, contact };
+    const fixed = {
+      ...dm("", 612),
+      text: undefined,
+      venue: { title: "Station", address: "Test Road", location },
+      location,
+    };
+    const live = { ...dm("", 613), text: undefined, location: { ...location, live_period: 900 } };
+    const skipped = { ...card, message_id: 614 };
+    const changed = { ...fixed, message_id: 615 };
+    for (const message of [card, fixed, live, skipped, changed]) telegram.add({ message });
+    telegram.add({ edited_message: { ...live, edit_date: live.date + 5 } });
+    await received();
+    const offer = (id: number) =>
+      telegram.requests.find((r) => r.reply_parameters?.message_id === id);
+    expect(offer(live.message_id)?.reply_markup).toBeUndefined();
+    expect(await mine()).toHaveLength(before.length);
+    const pending = JSON.stringify(await asSystem(app.prisma).telegramAction.findMany({}));
+    for (const value of [contact.phone_number, contact.vcard, "Station", "11.123"])
+      expect(pending).not.toContain(value);
+    const press = (original: typeof card | typeof fixed, index = 0) => {
+      const prompt = offer(original.message_id)!;
+      telegram.add({
+        callback_query: {
+          id: `share-${telegram.updates.length}`,
+          from: user(owner),
+          data: prompt.reply_markup!.inline_keyboard[0]![index]!.callback_data,
+          message: { ...dm("share", prompt.message_id), reply_to_message: original },
+        },
+      });
+    };
+    press(skipped, 1);
+    press(skipped);
+    press({ ...changed, venue: { ...changed.venue, title: "Different point" } });
+    await received();
+    expect(await mine()).toHaveLength(before.length);
+    press(card);
+    press(card);
+    press(fixed);
+    await received();
+    const sent = (await mine()).slice(before.length);
+    expect(sent).toHaveLength(2);
+    const text = sent.flatMap((m) => m.blocks.flatMap((b) => (b.kind === "text" ? [b.text] : [])));
+    expect(text).toEqual(["Sample\n+1 202 555 0138", "Station\nTest Road\n11.123, -23.456"]);
+  });
+
   it("uses the selected speech connection both ways and only speaks automatically after voice input", async () => {
     const { botId, telegram } = fixture;
     const link = await rpc("telegramClient/get", { botId });

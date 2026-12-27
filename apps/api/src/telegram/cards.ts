@@ -72,6 +72,8 @@ const actionSchema = z.object({
     "question",
     "correct",
     "skipEdit",
+    "share",
+    "cancelShare",
   ]),
   id: z.string().optional(),
   value: z.string().optional(),
@@ -89,9 +91,16 @@ const buttonPayload = z.object({
 export type Action = z.infer<typeof actionSchema>;
 export type Command = Action["command"];
 const isOneTimeAction = (a: Action) =>
-  ["confirmBind", "createGroup", "confirmUnbind", "correct", "skipEdit", "emoji"].includes(
-    a.command,
-  );
+  [
+    "confirmBind",
+    "createGroup",
+    "confirmUnbind",
+    "correct",
+    "skipEdit",
+    "share",
+    "cancelShare",
+    "emoji",
+  ].includes(a.command);
 export type Button = TelegramButton & { action?: Action; privateTarget?: string };
 export type Card = {
   text: string;
