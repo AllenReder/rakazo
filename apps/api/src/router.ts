@@ -95,6 +95,7 @@ import { routinesRoutes } from "./routes/routines.js";
 import { spacesRoutes } from "./routes/spaces.js";
 import { spendingLimitRoutes } from "./routes/spending-limit.js";
 import { threadsRoutes } from "./routes/threads.js";
+import { telegramClientRoutes } from "./telegram/connections.js";
 
 export { botIntroPrompt } from "./bots/hidden-turns.prompt.js";
 export { enqueueBotIntroRun } from "./routes/bots.js";
@@ -150,6 +151,7 @@ export interface RouterDeps {
   /** Subscription allowance readings; defaults to the shared per-process cache. */
   planLimits?: PlanLimitsReader;
   /** HTTP transport for model connection checks and catalog probes. */
+  telegramFetch?: typeof fetch;
   modelConnectionFetch?: typeof fetch;
   /** One real request proving a newly keyed model can serve agents; absent skips it. */
   modelConnectionCheck?: typeof verifyModelServesAgents;
@@ -206,6 +208,7 @@ export interface RouterDeps {
     publishedInboundOrigin?: string;
     navLinks?: NavLink[];
     adminEmails?: string[];
+    telegramMessagingIds?: string[];
     creditCodes?: Map<string, CreditCode>;
     /** Labs features this deployment turns on for every account. */
     deploymentLabs?: LabFeature[];
@@ -281,6 +284,7 @@ export function createRouter(deps: RouterDeps) {
     ...devicesRoutes(ctx),
     ...connectionsRoutes(ctx),
     ...messagingRoutes(ctx),
+    ...telegramClientRoutes(ctx),
     ...contentRoutes(ctx),
     ...pagesRoutes(ctx),
     ...pinsRoutes(ctx),
@@ -305,6 +309,10 @@ export function routerEnv(env: AppEnv): RouterDeps["env"] {
     phoneCallRingSeconds: env.phoneCallRingSeconds,
     navLinks: env.navLinks,
     adminEmails: env.adminEmails,
+    telegramMessagingIds: [
+      ...(env.telegramWebhookSecret && env.telegramBotToken ? [env.telegramBotToken] : []),
+      ...(env.telegramBots ?? []).map((bot) => bot.botToken),
+    ].map((token) => token.split(":")[0]!),
     creditCodes: env.creditCodes,
     maxUploadSizeBytes: env.maxUploadSizeBytes,
     maxAttachmentsPerMessage: env.maxAttachmentsPerMessage,

@@ -1,0 +1,399 @@
+import { TelegramRequestError, telegramParts } from "@rakazo/adapters/telegram-client";
+import type { MessageBlock, ThreadMessage } from "@rakazo/contracts";
+import { NO_RESPONSE } from "@rakazo/contracts";
+import { isApprovalAskBlock, isSecretAskBlock } from "@rakazo/core";
+import type { Button, Card } from "./cards.js";
+import { button, deliverCard, openButton, receipt, remember } from "./cards.js";
+import { fileUnavailable, sendFile, speak } from "./media.js";
+import { formatSteps } from "./progress.js";
+import type { Chat } from "./session.js";
+import { compact } from "./session.js";
+
+type Ask = Extract<MessageBlock, { kind: "ask" }>;
+export function askCard(
+  chat: Chat,
+  message: ThreadMessage,
+  ask: Ask,
+  selected: string[] = [],
+): Card {
+  const { t, route } = chat;
+  const id = message.id;
+  const run = message.runId;
+  const secret = isSecretAskBlock(ask);
+  const approval = Boolean(ask.approvalEffectId);
+  const full = () => openButton(chat, t("打开请求", "Open request"), `message:${id}`);
+  const heading = secret
+    ? t("需要安全输入", "Secure input needed")
+    : route.groupId && approval
+      ? t("私下确认", "Private approval")
+      : ask.text;
+  if (ask.status === "answered" || ask.expired || ask.dismissed) {
+    const choice = ask.actions?.find((a) => a.id === ask.answer);
+    const status = ask.expired
+      ? t("已过期", "Expired")
+      : ask.dismissed
+        ? t("已取消", "Dismissed")
+        : choice?.id === "deny"
+          ? t("已拒绝", "Declined")
+          : choice?.id === "allow"
+            ? t("已允许", "Approved")
+            : t("已处理", "Answered");
+    return { text: `${heading}\n\n✓ ${status}`, silent: true };
+  }
+  if (secret || (route.groupId && approval) || ask.instructionUpdate) {
+    return {
+      text: secret
+        ? t(
+            "需要凭据或验证码。请在安全表单内填写，别发到聊天里。",
+            "Enter credentials or codes in the secure form. Keep them out of chat.",
+          )
+        : t("有一项操作需要你私下确认。", "Review this action in private."),
+      rows: [
+        full(),
+        ...(!route.groupId && secret
+          ? [[button(t("取消请求", "Dismiss"), "decline", { id, run })]]
+          : []),
+      ],
+      protect: true,
+    };
+  }
+  const title = approval ? t("需要确认", "Approval needed") : t("需要你回答", "Your input");
+  const body = [title, heading, ask.detail].filter(Boolean).join("\n\n");
+  if (approval) {
+    const buttons =
+      isApprovalAskBlock(ask) &&
+      body.length <= 4000 &&
+      !ask.receipt &&
+      !ask.emailEnvelope &&
+      !ask.outgoingDraft &&
+      !ask.instructionUpdate &&
+      !ask.routineUpdate;
+    return {
+      text: compact(body, 4000),
+      protect: true,
+      rows: [
+        ...(buttons
+          ? [
+              [
+                button(
+                  t("允许一次", "Allow once"),
+                  "answer",
+                  { id, run, value: "allow" },
+                  "success",
+                ),
+                button(t("拒绝", "Decline"), "answer", { id, run, value: "deny" }, "danger"),
+              ],
+            ]
+          : []),
+        full(),
+      ],
+    };
+  }
+  const rows = (ask.actions ?? [])
+    .slice(0, 12)
+    .map((a) => [
+      button(
+        (ask.multiple ? (selected.includes(a.id) ? "✓ " : "○ ") : "") + a.label,
+        ask.multiple ? "toggle" : "answer",
+        { id, run, value: a.id, ...(ask.multiple ? { selected } : {}) },
+      ),
+    ]);
+  if (ask.multiple && selected.length)
+    rows.push([
+      button(t("提交选择", "Submit selection"), "submit", { id, run, selected }, "primary"),
+    ]);
+  if (!rows.length || ask.input === "text")
+    rows.push([button(t("回复", "Reply"), "question", { id, run })]);
+  if ((ask.actions?.length ?? 0) > 12 || body.length > 4000) rows.push(full());
+  return { text: compact(body, 4000), rows };
+}
+
+export function visibleText(message: Pick<ThreadMessage, "blocks">) {
+  if (message.blocks.some((b) => b.kind === "delivery")) return "";
+  return message.blocks
+    .flatMap((b) => {
+      switch (b.kind) {
+        case "text":
+        case "handoff":
+          return b.text.trim() === NO_RESPONSE ? [] : [b.text];
+        case "card":
+          return b.lines.map((line) => `${line.k} · ${line.v}`);
+        default:
+          return [];
+      }
+    })
+    .join("\n\n")
+    .trim();
+}
+
+export function messageSummary(message: ThreadMessage) {
+  return (
+    visibleText(message) ||
+    message.blocks
+      .flatMap((b) => {
+        switch (b.kind) {
+          case "ask":
+            return isSecretAskBlock(b) || b.approvalEffectId ? [] : [b.text];
+          case "image":
+          case "file":
+          case "chart":
+            return [b.name];
+          case "page":
+          case "cloud_agent":
+            return [b.title];
+          case "subagent":
+            return [b.name];
+          default:
+            return [];
+        }
+      })
+      .join(" · ")
+  );
+}
+
+function blockCard(chat: Chat, message: ThreadMessage, block: MessageBlock): Card | null {
+  const { t } = chat;
+  const rows = (title: string, destination = `message:${message.id}`) => [
+    openButton(chat, title, destination),
+  ];
+  const details = () => rows(t("查看详情", "View details"));
+  switch (block.kind) {
+    case "ask":
+      return askCard(chat, message, block);
+    case "choice":
+      return {
+        text: [
+          block.question,
+          block.subtitle,
+          block.options.find((o) => o.id === block.answerId)?.label,
+        ]
+          .filter(Boolean)
+          .join("\n"),
+        rows:
+          block.answerId || chat.route.groupId
+            ? []
+            : [
+                ...block.options.map((o) => [
+                  button(o.label, "focus", { id: message.id, value: o.id }),
+                ]),
+                [button(t("跳过", "Skip"), "dismissFocus", { id: message.id })],
+              ],
+      };
+    case "tool_question":
+      return {
+        text: chat.route.groupId
+          ? t("有一项请求需要私下处理。", "A request needs your private review.")
+          : `${block.question.source} · ${block.question.message}`,
+        rows:
+          block.status !== "pending"
+            ? []
+            : chat.route.groupId || block.question.fields.length
+              ? details()
+              : [
+                  [
+                    button(t("确认", "Accept"), "answer", { id: message.id, value: "accept" }),
+                    button(t("拒绝", "Decline"), "decline", { id: message.id }),
+                  ],
+                ],
+      };
+    case "subagent": {
+      const state =
+        block.status === "running"
+          ? t("执行中", "Running")
+          : block.status === "completed"
+            ? t("已完成", "Done")
+            : t("失败", "Failed");
+      return {
+        text: [`${block.name} · ${state}`, block.task, block.progress, block.result]
+          .filter(Boolean)
+          .join("\n\n"),
+        silent: true,
+        rows: details(),
+      };
+    }
+    case "cloud_agent":
+      return { text: `${block.title}\n${block.branch ?? ""}`, rows: details(), silent: true };
+    case "page":
+      return { text: block.title, rows: rows(t("打开页面", "Open page"), `page:${block.pageId}`) };
+    case "computer":
+      return {
+        text: block.text || t("需要接管电脑", "Take control of the computer"),
+        rows: rows(t("打开电脑", "Open computer"), "computer"),
+      };
+    case "call_request":
+      return {
+        text:
+          block.status === "ringing"
+            ? block.reason || t("来电", "Incoming call")
+            : t("通话已处理", "Call handled"),
+        rows: block.status === "ringing" ? rows(t("接听", "Answer"), "call") : [],
+      };
+    case "voice_call":
+      return { text: block.title, rows: details() };
+    case "phone_call":
+      return {
+        text: [block.toLabel, block.goal, block.outcome, block.question].filter(Boolean).join("\n"),
+        rows: details(),
+      };
+    case "app_connect":
+    case "connect":
+    case "mcp_approval":
+      return { text: block.name, rows: details() };
+    case "app":
+      return { text: t("交互卡片", "Interactive card"), rows: details() };
+    case "chart":
+      return { text: block.name, rows: rows(t("查看图表", "Open chart")) };
+    case "routine_event":
+      return {
+        text: `${t("定时任务", "Routine")} · ${block.name}`,
+        rows: rows(t("查看任务", "View routines"), "routines"),
+        silent: true,
+      };
+    case "products":
+      return { text: t("商品对比", "Product comparison"), rows: details() };
+    case "skill_draft":
+      return { text: `${block.name}\n${block.goal}`, rows: details() };
+    case "meta":
+      return { text: block.text, silent: true };
+    default:
+      return null;
+  }
+}
+
+export async function messageAt(chat: Chat, id: string) {
+  const page = await chat.rpc.threads.messages({ ...chat.target, around: { messageId: id } });
+  if (page.threadId !== chat.route.threadId) return;
+  return page.messages.find((m) => m.id === id);
+}
+
+export async function renderMessage(chat: Chat, message: ThreadMessage, update = false) {
+  if (message.blocks.some((b) => b.kind === "delivery")) return;
+  const { route, client, t } = chat;
+  const { id, role, blocks } = message;
+  const sentByMe = role === "user" && (!message.author || message.author.id === chat.actor.userId);
+  const text = visibleText(message);
+  const original = message.replyToMessageId
+    ? await chat.deps.prisma.telegramReceipt.findFirst({
+        where: {
+          routeId: route.id,
+          messageId: message.replyToMessageId,
+          telegramId: { not: null },
+        },
+        orderBy: { createdAt: "asc" },
+      })
+    : null;
+  const replyTo = original?.telegramId ?? undefined;
+  const silent = role !== "bot" || update;
+  const steps = blocks.flatMap((b) => (b.kind === "steps" ? b.steps : []));
+  const options: Button[] = [];
+  if (steps.length && client.detailed)
+    options.push(
+      button(t(`执行详情 · ${steps.length}`, `Steps · ${steps.length}`), "progress", { id }),
+    );
+  if (role === "bot" && text && !route.groupId && client.voice !== "always")
+    options.push(button(t("朗读", "Listen"), "listen", { id }));
+  const prefix = sentByMe
+    ? t("来自你", "From you")
+    : role === "user"
+      ? message.author?.name
+      : undefined;
+  let anchor = replyTo;
+  if (text) {
+    const parts = telegramParts(prefix ? `${prefix}\n\n${text}` : text);
+    for (const [i, part] of parts.entries()) {
+      const key = `message:${id}:${i}`;
+      const rendered = await deliverCard(
+        chat,
+        key,
+        {
+          text: part.text,
+          plain: part.plain,
+          markdown: Boolean(part.parse_mode),
+          rows: i === parts.length - 1 && options.length ? [options] : [],
+          silent: silent || i > 0,
+          replyTo: i === 0 ? replyTo : undefined,
+        },
+        id,
+      );
+      if (!i) anchor = rendered;
+    }
+  } else if (steps.length && client.detailed && !blocks.some((b) => b.kind === "ask")) {
+    await deliverCard(
+      chat,
+      `message:${id}:steps`,
+      { text: compact(formatSteps(steps), 3900), silent: true, rows: [options] },
+      id,
+    );
+  }
+  for (const [index, b] of blocks.entries()) {
+    if (b.kind === "image" || b.kind === "file") {
+      const key = `file:${id}:${b.artifactId}`;
+      if ((await receipt(chat, key))?.telegramId) continue;
+      try {
+        const sent = await sendFile(chat, b.artifactId, {
+          silent: silent || Boolean(text),
+          replyTo: anchor,
+          size: b.kind === "file" ? b.size : undefined,
+        });
+        await remember(chat, key, sent.message_id, id);
+      } catch (error) {
+        if (
+          error instanceof TelegramRequestError &&
+          (error.kind === "offline" || error.kind === "throttled")
+        )
+          throw error;
+        await remember(
+          chat,
+          key,
+          await fileUnavailable(
+            chat,
+            error instanceof TelegramRequestError && error.kind === "tooLarge",
+          ),
+          id,
+        );
+      }
+      continue;
+    }
+    const card = blockCard(chat, message, b);
+    if (!card?.text.trim()) continue;
+    await deliverCard(
+      chat,
+      `message:${id}:card:${index}`,
+      { ...card, replyTo, silent: silent || card.silent },
+      id,
+    );
+  }
+  if (
+    !update &&
+    role === "bot" &&
+    text &&
+    !route.groupId &&
+    (client.voice === "always" ||
+      (client.voice === "voice" &&
+        message.runId &&
+        (await receipt(chat, `voice:${message.runId}`))))
+  ) {
+    const key = `read:${id}`;
+    if (!(await receipt(chat, key))) {
+      try {
+        const sent = await speak(chat, text, anchor);
+        await remember(chat, key, sent.message_id, id);
+      } catch {
+        // The text is already delivered. Do not replay or retry a paid synthesis.
+        await deliverCard(
+          chat,
+          key,
+          {
+            text: t(
+              "语音暂不可用，已保留文字回复。",
+              "Voice unavailable. The text reply is above.",
+            ),
+            silent: true,
+            rows: [openButton(chat, t("语音设置", "Voice settings"), "voice")],
+          },
+          id,
+        );
+      }
+    }
+  }
+}

@@ -15,6 +15,7 @@ import type {
 } from "@rakazo/adapter-kit";
 import type {
   CloudAgentConnection,
+  DeploymentMessagingProviderCodec,
   PluginRepoFetcher,
   PluginTextReader,
   RemoteConnectorDependencies,
@@ -39,6 +40,9 @@ export interface AppTestOverrides {
   pluginRepoFetcher?: PluginRepoFetcher;
   pluginMarketplaceRead?: PluginTextReader;
   modelConnectionFetch?: typeof fetch;
+  deploymentCodecs?: readonly DeploymentMessagingProviderCodec[];
+  telegramFetch?: typeof fetch;
+  telegramLaunchKey?: import("node:crypto").KeyObject;
   logger?: Logger;
   runtime?: AgentRuntime;
   contextStrategy?: AgentContextStrategy;

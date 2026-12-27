@@ -766,6 +766,12 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["memory/disconnectProvider"],
       ["routines/list", { botId: "missing-bot" }],
       ["routines/deliveryGroups", { botId: "missing-bot" }],
+      ["telegramClient/get", { botId: "missing-bot" }],
+      ["telegramClient/connect", { botId: "missing-bot" }],
+      [
+        "telegramClient/update",
+        { botId: "missing-bot", clientId: "missing", action: { kind: "refresh" } },
+      ],
       [
         "routines/stopRun",
         { botId: "missing-bot", routineId: "missing-routine", runId: "missing-run" },
@@ -1341,6 +1347,12 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["computer/heartbeat", { botId: ownerBot.id }],
       ["routines/list", { botId: ownerBot.id }],
       ["routines/deliveryGroups", { botId: ownerBot.id }],
+      ["telegramClient/get", { botId: ownerBot.id }],
+      ["telegramClient/connect", { botId: ownerBot.id }],
+      [
+        "telegramClient/update",
+        { botId: ownerBot.id, clientId: "missing", action: { kind: "refresh" } },
+      ],
       [
         "routines/stopRun",
         { botId: ownerBot.id, routineId: "missing-routine", runId: "missing-run" },

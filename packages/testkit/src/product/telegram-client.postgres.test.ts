@@ -1,0 +1,739 @@
+import { generateKeyPairSync, sign } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { registeredDeploymentMessagingCodecs } from "@rakazo/adapters";
+import type { createApp } from "@rakazo/api/app";
+import type { RpcOutput, RpcPath } from "@rakazo/contracts";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { discardBotIntroRun } from "../discard-bot-intro.js";
+import { sessionCookieHeader } from "../index.js";
+import { asSystem } from "../system-db.js";
+
+type Handles = Awaited<ReturnType<typeof createApp>>;
+const identity = 651231;
+const owner = 32111;
+const other = 37111;
+
+const user = (id: number) => ({ id, is_bot: false, first_name: "Reader" });
+const dm = (text: string, id: number, from = owner) => ({
+  message_id: id,
+  chat: { type: "private", id: from },
+  from: user(from),
+  date: Math.floor(Date.now() / 1000),
+  text,
+  ...(text.startsWith("/")
+    ? { entities: [{ type: "bot_command", offset: 0, length: text.split(" ")[0]!.length }] }
+    : {}),
+});
+
+const room = { id: -210, type: "supergroup", title: "Team" };
+const wait = { timeout: 10_000, interval: 50 };
+const tokenFor = (id: number) => `${id}:${"fake".repeat(9)}`;
+class FakeTelegram {
+  constructor(
+    readonly bot = identity,
+    readonly username = "TestAssistantBot",
+  ) {}
+  count = 3;
+  publicChat = false;
+  admin = identity;
+  webhook = "";
+  readonly updates: { update_id: number; [name: string]: unknown }[] = [];
+  readonly requests: {
+    method: string;
+    text: string;
+    chat_id: string;
+    message_id: number;
+    disable_notification?: boolean;
+    reply_markup?: { inline_keyboard: { callback_data?: string; text: string }[][] };
+  }[] = [];
+  wake?: () => void;
+  add(event: Record<string, unknown>) {
+    this.updates.push({ ...event, update_id: this.updates.length + 1 });
+    this.wake?.();
+  }
+  fetch: typeof fetch = async (url, init) => {
+    const method = String(url).split("/").pop()!;
+    const args = JSON.parse(String(init?.body ?? "{}"));
+    const send = (result: unknown) => Response.json({ ok: true, result });
+    if (method === "getMe")
+      return send({
+        id: this.bot,
+        username: this.username,
+        first_name: "Assistant",
+        is_bot: true,
+      });
+    if (method === "getWebhookInfo") return send({ url: this.webhook });
+    if (method === "getChat")
+      return send({ ...room, ...(this.publicChat ? { username: "ExampleGroup" } : {}) });
+    if (method === "getChatMemberCount") return send(this.count);
+    if (method === "getChatMember")
+      return send({
+        status:
+          args.user_id === owner
+            ? "creator"
+            : args.user_id === this.admin
+              ? "administrator"
+              : "member",
+        user: { ...user(args.user_id), is_bot: args.user_id !== owner },
+      });
+    if (method === "getUpdates") {
+      const read = () => this.updates.filter((u) => u.update_id >= args.offset);
+      if (!read().length && args.timeout) {
+        await new Promise<void>((resolve, reject) => {
+          const abort = () => reject(init?.signal?.reason);
+          this.wake = () => {
+            init?.signal?.removeEventListener("abort", abort);
+            resolve();
+          };
+          if (init?.signal?.aborted) abort();
+          else init?.signal?.addEventListener("abort", abort, { once: true });
+        });
+      }
+      return send(read());
+    }
+    const message_id =
+      args.message_id ?? this.requests.length + (this.bot === identity ? 100 : 500);
+    this.requests.push({ ...args, method, message_id });
+    return send(method === "sendMessage" || method === "editMessageText" ? { message_id } : true);
+  };
+}
+
+describe.skipIf(!process.env.VERIFY_DATABASE)("personal Telegram client", () => {
+  let telegram: FakeTelegram;
+  let second: FakeTelegram;
+  beforeEach(() => {
+    telegram = new FakeTelegram();
+    second = new FakeTelegram(identity + 1, "SecondAssistantBot");
+  });
+  const signing = generateKeyPairSync("ed25519");
+  const origin = "http://127.0.0.1:5173";
+  let app: Handles;
+  let dataDir: string;
+  let cookie: string;
+  let botId: string;
+  const post = async (method: string, body: unknown) =>
+    app.app.request(`/rpc/${method}`, {
+      method: "POST",
+      headers: { cookie, origin, "content-type": "application/json" },
+      body: JSON.stringify({ json: body }),
+    });
+  async function rpc<T extends RpcPath>(method: T, body: unknown = {}): Promise<RpcOutput<T>> {
+    const response = await post(method, body);
+    if (!response.ok)
+      throw new Error(`${method} returned ${response.status}: ${await response.text()}`);
+    return ((await response.json()) as { json: RpcOutput<T> }).json;
+  }
+  beforeAll(async () => {
+    dataDir = mkdtempSync(path.join(tmpdir(), "personal-telegram-"));
+    app = await (await import("@rakazo/api/app")).createApp({
+      databaseUrl: process.env.DATABASE_URL!,
+      agentRuntime: "scripted",
+      sandboxProvider: "fake",
+      wakeupDriver: "memory",
+      dataDir,
+      telegramFetch: (url, opts) =>
+        (String(url).includes(`bot${identity + 1}:`) ? second : telegram).fetch(url, opts),
+      telegramLaunchKey: signing.publicKey,
+      deploymentCodecs: registeredDeploymentMessagingCodecs().filter(
+        (c) => c.provider === "telegram",
+      ),
+    });
+    const response = await app.app.request("/api/auth/sign-up/email", {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({
+        name: "Owner",
+        email: "telegram-owner@example.test",
+        password: "test-password-123",
+      }),
+    });
+    expect(response.status).toBeLessThan(400);
+    cookie = sessionCookieHeader(response);
+    const bot = await rpc("bots/create", {
+      name: "Desk",
+      instructions: "",
+      description: "",
+      notifyOnFinish: true,
+    });
+    botId = bot.id;
+    await discardBotIntroRun(app, cookie, botId);
+  });
+  afterAll(async () => {
+    await app?.stop();
+    if (dataDir) rmSync(dataDir, { force: true, recursive: true });
+  });
+
+  it("requires confirmation, mirrors without echoes and ignores unpaired senders, duplicate updates and stale controls", async () => {
+    const key = tokenFor(identity);
+    const pair = await rpc("telegramClient/connect", { botId, token: key, language: "en" });
+    expect(JSON.stringify(pair)).not.toContain(key);
+    const db = asSystem(app.prisma);
+    const stored = await db.telegramClient.findUniqueOrThrow({ where: { botId } });
+    expect(stored.ciphertext).not.toContain(key);
+    const code = new URL(pair.link).searchParams.get("start");
+    expect(stored.pairDigest).not.toBe(code);
+    const status = () => rpc("telegramClient/get", { botId });
+    telegram.add({ message: dm("/start wrong", 1, other) });
+    telegram.add({ message: dm(`/start ${code}`, 2) });
+    telegram.add({ message: dm("before confirmation", 3) });
+    const candidate = await vi.waitFor(async () => {
+      const s = await status();
+      expect(s?.ownerName).toBeNull();
+      expect(s?.candidate?.code).toBeTruthy();
+      return s!.candidate!;
+    }, wait);
+    const approve = {
+      botId,
+      clientId: stored.id,
+      action: { kind: "approve", code: candidate.code },
+    };
+    await rpc("telegramClient/update", approve);
+    expect((await post("telegramClient/update", approve)).status).toBe(409);
+    await vi.waitFor(
+      () => expect(telegram.requests.some((r) => r.method === "setMyCommands")).toBe(true),
+      wait,
+    );
+    const incoming = dm("hello from telegram", 5);
+    telegram.add({ message: dm("unpaired sender", 4, other) });
+    telegram.add({ message: incoming });
+    telegram.add({ message: incoming });
+    const thread = () => rpc("threads/get", { botId });
+    const snapshot = await vi.waitFor(async () => {
+      const view = await thread();
+      expect(
+        view.messages.some(
+          (m) =>
+            m.role === "user" &&
+            m.blocks.some((b) => b.kind === "text" && b.text === incoming.text),
+        ),
+      ).toBe(true);
+      return view;
+    }, wait);
+    const users = snapshot.messages.filter((m) => m.role === "user");
+    expect(users).toHaveLength(1);
+    await vi.waitFor(
+      () =>
+        expect(
+          telegram.requests.some(
+            (r) =>
+              r.method === "sendMessage" &&
+              r.text?.includes(incoming.text) &&
+              r.text !== incoming.text,
+          ),
+        ).toBe(true),
+      wait,
+    );
+    expect(
+      telegram.requests.filter(
+        (r) => r.method === "sendMessage" && r.text?.includes(incoming.text),
+      ),
+    ).toHaveLength(1);
+    expect(telegram.requests.some((r) => r.text?.includes("unpaired sender"))).toBe(false);
+    await rpc("threads/send", {
+      botId,
+      text: "hello from browser",
+      clientNonce: "browser-from-desktop",
+    });
+    const copy = await vi.waitFor(() => {
+      const match = telegram.requests.find(
+        (r) =>
+          r.method === "sendMessage" &&
+          r.text?.includes("hello from browser") &&
+          r.disable_notification,
+      );
+      expect(match).toBeDefined();
+      return match!;
+    }, wait);
+    telegram.add({
+      message: {
+        ...dm("follow up", 6),
+        reply_to_message: { ...dm("hello from browser", copy.message_id) },
+      },
+    });
+    await vi.waitFor(async () => {
+      const view = await thread();
+      const authored = view.messages.filter((m) => m.role === "user");
+      expect(authored).toHaveLength(3);
+      expect(authored.at(-1)?.replyToMessageId).toBe(authored[1]?.id);
+    }, wait);
+    const old = telegram.requests.find((r) => r.reply_markup?.inline_keyboard.length);
+    expect(old).toBeDefined();
+    telegram.add({
+      callback_query: {
+        id: "stranger",
+        from: user(other),
+        data: old!.reply_markup!.inline_keyboard[0]![0]!.callback_data,
+        message: dm("menu", old!.message_id),
+      },
+    });
+    await vi.waitFor(
+      async () =>
+        expect((await db.telegramClient.findUniqueOrThrow({ where: { botId } })).offset).toBe(
+          telegram.updates.length + 1,
+        ),
+      wait,
+    );
+    expect(telegram.requests.some((r) => r.method === "answerCallbackQuery")).toBe(false);
+    await rpc("telegramClient/update", {
+      botId,
+      clientId: stored.id,
+      action: { kind: "disconnect" },
+    });
+    expect(await status()).toBeNull();
+    expect(await db.telegramAction.count({ where: { clientId: stored.id } })).toBe(0);
+    expect(await db.telegramRoute.count({ where: { clientId: stored.id } })).toBe(0);
+  });
+
+  it("only exchanges a fresh signed launch from the paired account once and revokes its session on unlink", async () => {
+    const db = asSystem(app.prisma);
+    const bot = await db.bot.findUniqueOrThrow({ where: { id: botId } });
+    const link = await db.telegramClient.create({
+      data: {
+        userId: bot.userId,
+        botId,
+        telegramBotId: String(identity),
+        username: "TestAssistantBot",
+        ciphertext: "unused",
+        ownerId: String(owner),
+      },
+    });
+    const launch = (id = owner, age = 0, bot = identity) => {
+      const auth_date = String(Math.floor(Date.now() / 1000) - age);
+      const person = JSON.stringify({ ...user(id), first_name: "读者 + A" });
+      const query_id = "sample";
+      const bytes = Buffer.from(
+        `${bot}:WebAppData\nauth_date=${auth_date}\nquery_id=${query_id}\nuser=${person}`,
+      );
+      const signature = sign(null, bytes, signing.privateKey).toString("base64url");
+      return new URLSearchParams({
+        user: person,
+        signature,
+        auth_date,
+        query_id,
+        hash: "unused",
+      }).toString();
+    };
+    const exchange = (initData: string, source = origin) =>
+      app.app.request("/api/auth/telegram/launch", {
+        method: "POST",
+        headers: { origin: source, "content-type": "application/json" },
+        body: JSON.stringify({ clientId: link.id, initData }),
+      });
+    const data = launch();
+    const read = (cookie: string) =>
+      app.app.request("/rpc/threads/get", {
+        method: "POST",
+        headers: { cookie, origin, "content-type": "application/json" },
+        body: JSON.stringify({ json: { botId } }),
+      });
+    for (const bad of [
+      launch(other),
+      launch(owner, 310),
+      launch(owner, -120),
+      launch(owner, 0, identity + 1),
+      `${data}&user=x`,
+      data.replace("sample", "changed"),
+    ]) {
+      expect((await exchange(bad)).status).toBe(401);
+    }
+    expect((await exchange(data, "https://other.example.test")).status).toBeGreaterThanOrEqual(400);
+    const attempts = await Promise.all([exchange(data), exchange(data)]);
+    expect(attempts.map((r) => r.status).sort()).toEqual([200, 401]);
+    const accepted = attempts.find((r) => r.ok)!;
+    expect(await accepted.json()).toEqual({ botId, spaceId: bot.spaceId });
+    const local = sessionCookieHeader(accepted);
+    expect((await read(local)).status).toBe(200);
+    const session = await db.session.findFirstOrThrow({ where: { telegramClientId: link.id } });
+    const remaining = session.expiresAt.getTime() - Date.now();
+    expect(remaining).toBeGreaterThan(3_500_000);
+    expect(remaining).toBeLessThanOrEqual(3_600_000);
+    const refreshed = await db.session.update({
+      where: { id: session.id },
+      data: { expiresAt: new Date(Date.now() + 86_400_000) },
+    });
+    expect(refreshed.expiresAt).toEqual(session.expiresAt);
+    await rpc("telegramClient/update", {
+      botId,
+      clientId: link.id,
+      action: { kind: "disconnect" },
+    });
+    expect((await read(local)).status).toBe(401);
+    expect((await read(cookie)).status).toBe(200);
+    expect((await exchange(launch())).status).toBe(401);
+  });
+
+  it("never takes over an external webhook or lets the deployment reuse a personal bot", async () => {
+    const token = tokenFor(identity);
+    const db = asSystem(app.prisma);
+    telegram.webhook = "https://other.example.test/incoming";
+    expect((await post("telegramClient/connect", { botId, token })).status).toBe(409);
+    expect(await rpc("telegramClient/get", { botId })).toBeNull();
+    telegram.webhook = "";
+    const { client } = await rpc("telegramClient/connect", { botId, token });
+    const linked = await db.telegramClient.findUniqueOrThrow({ where: { id: client.id } });
+    await db.user.update({
+      where: { id: linked.userId },
+      data: { canManageMessaging: true, emailVerified: true },
+    });
+    const conflict = await post("messaging/deployment/save", {
+      provider: "telegram",
+      config: { botToken: token, webhookSecret: "local-placeholder" },
+    });
+    expect(conflict.status).toBe(409);
+    expect(await conflict.text()).not.toContain(token);
+    await rpc("telegramClient/update", {
+      botId,
+      clientId: client.id,
+      action: { kind: "disconnect" },
+    });
+  });
+
+  async function requestPairing(
+    botId: string,
+    transport: FakeTelegram,
+    from = owner,
+    replaceId?: string,
+  ) {
+    const pair = await rpc("telegramClient/connect", {
+      botId,
+      ...(replaceId ? { replaceId } : { token: tokenFor(transport.bot) }),
+      language: "en",
+    });
+    const code = new URL(pair.link).searchParams.get("start");
+    transport.add({ message: dm(`/start ${code}`, transport.updates.length + 1, from) });
+    const confirm = await vi.waitFor(async () => {
+      const status = await rpc("telegramClient/get", { botId });
+      expect(status?.candidate?.code).toBeTruthy();
+      return {
+        botId,
+        clientId: pair.client.id,
+        action: { kind: "approve", code: status?.candidate?.code },
+      };
+    }, wait);
+    return confirm;
+  }
+
+  it("routes a private group once, preserves each sender and pauses before a changed roster receives anything", async () => {
+    const companion = await rpc("bots/create", {
+      name: "Buddy",
+      instructions: "",
+      description: "",
+      notifyOnFinish: true,
+    });
+    await discardBotIntroRun(app, cookie, companion.id);
+    const group = await rpc("groups/create", { name: "Desk team", botIds: [botId, companion.id] });
+    const primary = await requestPairing(botId, telegram);
+    await rpc("telegramClient/update", primary);
+    const bad = await requestPairing(companion.id, second, other);
+    expect((await post("telegramClient/update", bad)).status).toBe(409);
+    const partner = await requestPairing(companion.id, second, owner, bad.clientId);
+    await rpc("telegramClient/update", partner);
+    const groupStatus = async () => (await rpc("telegramClient/get", { botId }))?.groups;
+    const say = (text: string, id: number) => ({ ...dm(text, id), chat: room });
+    const bind = say("/bind@TestAssistantBot", 11);
+    telegram.add({ message: bind });
+    const prompt = await vi.waitFor(() => {
+      const prompt = telegram.requests.find((r) =>
+        r.reply_markup?.inline_keyboard.flat().some((b) => b.text === group.name),
+      );
+      expect(prompt?.chat_id).toBe(String(owner));
+      return prompt!;
+    }, wait);
+    expect(telegram.requests.some((r) => r.chat_id === String(room.id))).toBe(false);
+    const confirm = prompt
+      .reply_markup!.inline_keyboard.flat()
+      .find((b) => b.text === group.name)!.callback_data;
+    telegram.add({
+      callback_query: {
+        id: "confirm-group",
+        from: user(owner),
+        data: confirm,
+        message: dm("connect", prompt.message_id),
+      },
+    });
+    await vi.waitFor(
+      async () =>
+        expect(await groupStatus()).toEqual([{ id: group.id, name: group.name, paused: false }]),
+      wait,
+    );
+    const incoming = say("@SecondAssistantBot group question", 12);
+    telegram.add({ message: incoming });
+    second.add({ message: incoming });
+    const here = (t: FakeTelegram) =>
+      t.requests.filter((r) => r.chat_id === String(room.id) && r.method === "sendMessage");
+    const thread = () => rpc("threads/get", { groupId: group.id });
+    const reply = await vi.waitFor(() => {
+      const reply = here(second).find((r) => r.text?.includes("group question"));
+      expect(reply).toBeDefined();
+      return reply!;
+    }, wait);
+    const snapshot = await thread();
+    expect(snapshot.messages.filter((m) => m.role === "user")).toHaveLength(1);
+    expect(snapshot.messages.filter((m) => m.role === "bot").map((m) => m.botId)).toEqual([
+      companion.id,
+    ]);
+    expect(telegram.requests.some((r) => r.text?.includes("group question"))).toBe(false);
+    expect(
+      second.requests.some(
+        (r) => r.chat_id === String(owner) && r.text?.includes("group question"),
+      ),
+    ).toBe(false);
+    const followup = {
+      ...say("group followup", 13),
+      reply_to_message: {
+        ...say("group reply", reply.message_id),
+        from: { ...user(second.bot), is_bot: true },
+      },
+    };
+    telegram.add({ message: followup });
+    second.add({ message: followup });
+    await vi.waitFor(
+      () => expect(here(second).some((r) => r.text?.includes("group followup"))).toBe(true),
+      wait,
+    );
+    const after = await thread();
+    expect(after.messages.filter((m) => m.role === "user").at(-1)?.replyToMessageId).toBe(
+      snapshot.messages.filter((m) => m.role === "bot")[0]?.id,
+    );
+    await rpc("threads/send", {
+      groupId: group.id,
+      clientNonce: "tg-group-browser",
+      text: "team update",
+      mentions: [{ kind: "bot", id: botId }],
+    });
+    await vi.waitFor(
+      () => expect(here(telegram).filter((r) => r.text?.includes("team update"))).toHaveLength(2),
+      wait,
+    );
+    expect(here(second).some((r) => r.text?.includes("team update"))).toBe(false);
+    telegram.count = 4;
+    await rpc("threads/send", {
+      groupId: group.id,
+      clientNonce: "tg-protected",
+      text: "after the change",
+    });
+    await vi.waitFor(async () => expect((await groupStatus())?.[0]?.paused).toBe(true), wait);
+    expect(
+      [...here(telegram), ...here(second)].some((r) => r.text?.includes("after the change")),
+    ).toBe(false);
+    telegram.count = 3;
+    telegram.add({ message: say("ignore while paused", 14) });
+    await vi.waitFor(async () => {
+      const data = await asSystem(app.prisma).telegramClient.findUniqueOrThrow({
+        where: { botId },
+      });
+      expect(data.offset).toBe(telegram.updates.length + 1);
+    }, wait);
+    expect(JSON.stringify(await thread())).not.toContain("ignore while paused");
+    for (const { botId, clientId } of [partner, primary]) {
+      await rpc("telegramClient/update", { botId, clientId, action: { kind: "disconnect" } });
+      if (botId === companion.id) expect(await groupStatus()).toEqual([]);
+    }
+  }, 40_000);
+
+  it("only creates a matching group after a fresh private confirmation and stops when the receiver loses access", async () => {
+    const partnerBot = await rpc("bots/create", {
+      name: "Studio",
+      instructions: "",
+      description: "",
+      notifyOnFinish: true,
+    });
+    await discardBotIntroRun(app, cookie, partnerBot.id);
+    const first = await requestPairing(botId, telegram);
+    await rpc("telegramClient/update", first);
+    const partner = await requestPairing(partnerBot.id, second);
+    await rpc("telegramClient/update", partner);
+    const pending = async (messageId: number) => {
+      const start = telegram.requests.length;
+      telegram.add({ message: { ...dm("/start@TestAssistantBot rakazo", messageId), chat: room } });
+      return vi.waitFor(() => {
+        const card = telegram.requests
+          .slice(start)
+          .find(
+            (r) =>
+              r.method === "sendMessage" &&
+              r.text?.includes("Studio") &&
+              r.reply_markup?.inline_keyboard.length,
+          );
+        expect(card?.chat_id).toBe(String(owner));
+        return card!;
+      }, wait);
+    };
+    const accept = async (prompt: Awaited<ReturnType<typeof pending>>, callbackId: string) => {
+      const data = prompt.reply_markup!.inline_keyboard[0]![0]!.callback_data;
+      telegram.add({
+        callback_query: {
+          id: callbackId,
+          from: user(owner),
+          data,
+          message: dm("confirm", prompt.message_id),
+        },
+      });
+      await vi.waitFor(async () => {
+        const row = await asSystem(app.prisma).telegramClient.findUniqueOrThrow({
+          where: { botId },
+        });
+        expect(row.offset).toBe(telegram.updates.length + 1);
+      }, wait);
+    };
+    const groups = async () =>
+      (await rpc("groups/list")).filter((g) => g.members.some((m) => m.botId === partnerBot.id));
+    const stale = await pending(56);
+    telegram.publicChat = true;
+    await accept(stale, "public-now");
+    telegram.publicChat = false;
+    await accept(stale, "stale-retry");
+    expect(await groups()).toHaveLength(0);
+    const next = await pending(57);
+    await accept(stale, "old-after-reopen");
+    expect(await groups()).toHaveLength(0);
+    await accept(next, "verified");
+    const added = await groups();
+    expect(added).toHaveLength(1);
+    expect(added[0]?.name).toBe(room.title);
+    expect(added[0]?.members.map((m) => m.botId).sort()).toEqual([botId, partnerBot.id].sort());
+    await accept(next, "double-click");
+    expect(await groups()).toHaveLength(1);
+    telegram.admin = identity + 1;
+    telegram.add({ my_chat_member: { chat: room } });
+    await vi.waitFor(
+      async () =>
+        expect((await rpc("telegramClient/get", { botId }))?.groups[0]?.paused).toBe(true),
+      wait,
+    );
+    for (const { botId, clientId } of [partner, first])
+      await rpc("telegramClient/update", { botId, clientId, action: { kind: "disconnect" } });
+  }, 40_000);
+
+  it("updates answered cards, honors the browser's answer, and keeps protected input out of chat", async () => {
+    const pair = await requestPairing(botId, telegram);
+    await rpc("telegramClient/update", pair);
+    const thread = () => rpc("threads/get", { botId });
+    let id = 900;
+    const waitForPrompt = async (text: string) => {
+      const start = telegram.requests.length;
+      const sent = await rpc("threads/send", { botId, text, clientNonce: `card-${id++}` });
+      const request = await vi.waitFor(async () => {
+        const view = await thread();
+        const request = view.messages.find(
+          (m) =>
+            m.runId === sent.runId &&
+            m.blocks.some((b) => b.kind === "ask" && b.status !== "answered"),
+        );
+        expect(
+          request,
+          JSON.stringify({
+            text,
+            hasRun: Boolean(sent.runId),
+            active: view.run?.status,
+            recent: view.messages.slice(-4).map((m) => [m.role, m.blocks.map((b) => b.kind)]),
+          }),
+        ).toBeDefined();
+        return request!;
+      }, wait);
+      const telegramPrompt = await vi.waitFor(async () => {
+        const receipt = await asSystem(app.prisma).telegramReceipt.findFirst({
+          where: { messageId: request.id, key: { contains: ":card:" } },
+        });
+        const card = telegram.requests
+          .slice(start)
+          .find(
+            (r) =>
+              r.message_id === receipt?.telegramId &&
+              r.method === "sendMessage" &&
+              r.reply_markup?.inline_keyboard.some((row) => row.some((b) => b.callback_data)),
+          );
+        expect(card).toBeDefined();
+        return card!;
+      }, wait);
+      return { request, telegramPrompt, runId: sent.runId };
+    };
+    const press = (card: FakeTelegram["requests"][number], index: number) => {
+      const keys = card.reply_markup!.inline_keyboard.flat().filter((k) => k.callback_data);
+      telegram.add({
+        callback_query: {
+          id: `card-click-${id++}`,
+          from: user(owner),
+          data: keys[index]!.callback_data,
+          message: dm("prompt", card.message_id),
+        },
+      });
+    };
+    const handled = async (asked: Awaited<ReturnType<typeof waitForPrompt>>) =>
+      vi.waitFor(async () => {
+        const view = await thread();
+        const msg = view.messages.find((m) => m.id === asked.request.id);
+        const ask = msg?.blocks.find((b) => b.kind === "ask");
+        expect(
+          ask?.status,
+          JSON.stringify({
+            state: view.run?.status,
+            question: asked.telegramPrompt.text,
+            last: telegram.requests.slice(-4).map((r) => [r.method, r.text?.slice(0, 90)]),
+          }),
+        ).toBe("answered");
+        expect(
+          telegram.requests.some(
+            (r) =>
+              r.method === "editMessageText" &&
+              r.message_id === asked.telegramPrompt.message_id &&
+              !r.reply_markup?.inline_keyboard.length,
+          ),
+        ).toBe(true);
+        expect(
+          view.activeRuns?.some(
+            (r) => r.id === asked.runId && !["completed", "failed", "cancelled"].includes(r.status),
+          ) ?? false,
+        ).toBe(false);
+        return ask!;
+      }, wait);
+    const asked = await waitForPrompt("tappable choices");
+    press(asked.telegramPrompt, 1);
+    expect((await handled(asked)).answer).toMatch(/Seoul|choice-2/);
+    const otherSide = await waitForPrompt("pick from these cities");
+    await rpc("threads/answer", {
+      botId,
+      messageId: otherSide.request.id,
+      runId: otherSide.runId,
+      answer: "choice-1",
+      clientNonce: "browser-answer",
+    });
+    press(otherSide.telegramPrompt, 2);
+    expect((await handled(otherSide)).answer).toMatch(/Berlin|choice-1/);
+    const free = await waitForPrompt("ask me which city");
+    telegram.add({
+      message: {
+        ...dm("Osaka", id++),
+        reply_to_message: dm("reply", free.telegramPrompt.message_id),
+      },
+    });
+    expect((await handled(free)).answer).toBe("Osaka");
+    const secure = await waitForPrompt("show a secret card");
+    const privateValue = "TEST-DO-NOT-FORWARD";
+    telegram.add({ message: dm(privateValue, id++) });
+    telegram.add({
+      message: {
+        ...dm(privateValue, id++),
+        reply_to_message: dm("secret request", secure.telegramPrompt.message_id),
+      },
+    });
+    await vi.waitFor(async () => {
+      const client = await asSystem(app.prisma).telegramClient.findUniqueOrThrow({
+        where: { botId },
+      });
+      expect(client.offset).toBe(telegram.updates.length + 1);
+    }, wait);
+    expect(JSON.stringify(await thread())).not.toContain(privateValue);
+    expect(JSON.stringify(telegram.requests)).not.toContain(privateValue);
+    press(secure.telegramPrompt, 0);
+    expect((await handled(secure)).dismissed).toBe(true);
+    await rpc("telegramClient/update", {
+      botId,
+      clientId: pair.clientId,
+      action: { kind: "disconnect" },
+    });
+    expect(telegram.requests.some((r) => r.method === "deleteMyCommands")).toBe(true);
+  }, 45_000);
+});

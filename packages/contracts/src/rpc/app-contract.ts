@@ -8,6 +8,7 @@ import { artifactsRpc } from "../artifacts/artifacts-rpc.js";
 import { billingRpc } from "../billing/billing-rpc.js";
 import { botsRpc } from "../bots/bots-rpc.js";
 import { serverRpc } from "../clients/server-rpc.js";
+import { telegramClientRpc } from "../clients/telegram.js";
 import { browserSyncRpc } from "../computers/browser-sync-rpc.js";
 import { computersRpc } from "../computers/computers-rpc.js";
 import { devicesRpc } from "../devices/devices-rpc.js";
@@ -22,11 +23,15 @@ import { skillsRpc } from "../skills/skills-rpc.js";
 import { spacesRpc } from "../spaces/spaces-rpc.js";
 import { threadsRpc } from "../threads/threads-rpc.js";
 
-export const appContract = {
+const accountContract = {
   ...accountRpc,
   ...billingRpc,
   ...spacesRpc,
   ...serverRpc,
+  ...telegramClientRpc,
+};
+
+const workspaceContract = {
   ...browserSyncRpc,
   ...computersRpc,
   ...devicesRpc,
@@ -43,7 +48,8 @@ export const appContract = {
   ...runsRpc,
 };
 
-export type AppContract = typeof appContract;
+export type AppContract = typeof accountContract & typeof workspaceContract;
+export const appContract: AppContract = { ...accountContract, ...workspaceContract };
 
 type ProcedurePaths<Router, Prefix extends string = ""> = {
   [Key in keyof Router & string]: Router[Key] extends AnyContractProcedure

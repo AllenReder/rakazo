@@ -1,0 +1,481 @@
+import { stopThreadRuns } from "@rakazo/adapters";
+import {
+  answerableAskMessageIds,
+  isApprovalAskBlock,
+  isSecretAskBlock,
+  toggleAskChoice,
+} from "@rakazo/core";
+import { IsolationError, runAsTenant } from "@rakazo/db";
+import { resolveThreadTarget } from "../threads/thread-target.js";
+import type { Action } from "./cards.js";
+import { button, openButton, remember, showCard } from "./cards.js";
+import { settingsChanged } from "./connections.js";
+import { bindGroup, createGroup, guardGroup } from "./groups.js";
+import { sendFile, speak } from "./media.js";
+import {
+  files,
+  helpCard,
+  history,
+  home,
+  models,
+  routines,
+  settingsCard,
+  statusCard,
+} from "./menus.js";
+import { draftId, formatSteps } from "./progress.js";
+import { askCard, messageAt, messageSummary, visibleText } from "./render.js";
+import type { Chat } from "./session.js";
+import { compact } from "./session.js";
+
+export async function stopRun(chat: Chat, id?: string, draft?: number) {
+  const { rpc, actor, target, deps, route, t } = chat;
+  const state = await rpc.threads.get(target);
+  if (state.threadId !== route.threadId) throw new IsolationError();
+  const running = (state.activeRuns ?? (state.run ? [state.run] : [])).filter(
+    (r) => r.userId === actor.userId && !["failed", "cancelled", "completed"].includes(r.status),
+  );
+  const selected = id
+    ? running.find((r) => r.id === id)
+    : draft
+      ? running.find((r) => draftId(r.id) === draft)
+      : running.length === 1
+        ? running[0]
+        : null;
+  if (!id && !draft && running.length > 1) return showCard(chat, await statusCard(chat));
+  if (!selected)
+    return showCard(chat, {
+      text: t("这项任务已经结束。", "This task already ended."),
+      silent: true,
+    });
+  await runAsTenant(actor, async () => {
+    const current = await resolveThreadTarget(deps.prisma, actor, target);
+    if (current.threadId !== route.threadId) throw new IsolationError();
+    await stopThreadRuns(deps, actor, current, { runId: selected.id, userId: actor.userId });
+  });
+}
+
+async function answer(chat: Chat, action: Action, nonce: string, edit?: number) {
+  const { rpc, route, actor, target, t } = chat;
+  const snapshot = await rpc.threads.get(target);
+  const current = snapshot.messages.find((m) => m.id === action.id);
+  if (
+    snapshot.threadId !== route.threadId ||
+    !current ||
+    !answerableAskMessageIds(snapshot, actor.userId).has(current.id)
+  ) {
+    return showCard(chat, {
+      text: t("请求已处理或过期。", "Already handled or expired."),
+      silent: true,
+    });
+  }
+  const msg = current.blocks.find((b) => b.kind === "ask" && b.status !== "answered");
+  const question = current.blocks.find((b) => b.kind === "tool_question" && b.status === "pending");
+  if (question?.kind === "tool_question") {
+    if (question.question.fields.length || route.groupId) throw new IsolationError();
+    await rpc.threads.answerToolQuestion({
+      ...target,
+      messageId: current.id,
+      action: action.command === "decline" ? "decline" : "accept",
+    });
+    return;
+  }
+  if (msg?.kind !== "ask" || !current.runId || action.run !== current.runId)
+    throw new IsolationError();
+  const args = {
+    ...target,
+    messageId: current.id,
+    runId: current.runId,
+    expectedThreadId: route.threadId,
+    clientNonce: nonce,
+  };
+  if (msg.approvalEffectId) {
+    if (
+      route.groupId ||
+      !isApprovalAskBlock(msg) ||
+      (action.value !== "allow" && action.value !== "deny")
+    )
+      throw new IsolationError();
+    await rpc.threads.answer({
+      ...args,
+      approvalEffectId: msg.approvalEffectId,
+      answer: action.value,
+    });
+  } else if (isSecretAskBlock(msg)) {
+    if (action.command !== "decline") throw new IsolationError();
+    await rpc.threads.answer({ ...args, clientNonce: undefined, dismiss: true, answer: "" });
+  } else if (action.command === "question") {
+    await guardGroup(chat);
+    const prompt = await chat.api.call("sendMessage", {
+      chat_id: route.chatId,
+      text: msg.text,
+      reply_markup: {
+        force_reply: true,
+        selective: true,
+        input_field_placeholder: t("输入回答", "Your answer"),
+      },
+    });
+    await remember(chat, `prompt:${prompt.message_id}`, prompt.message_id, current.id);
+  } else if (action.command === "toggle" && msg.multiple) {
+    const selection = toggleAskChoice(action.selected ?? [], action.value ?? "");
+    if (selection.length > 4)
+      return showCard(chat, {
+        text: t("最多选 4 项。", "Choose up to four options."),
+        silent: true,
+      });
+    await showCard(chat, askCard(chat, current, msg, selection), edit);
+  } else {
+    const value =
+      action.command === "submit" ? { selectedIds: action.selected ?? [] } : action.value;
+    if (!value) throw new IsolationError();
+    await rpc.threads.answer({ ...args, answer: value });
+  }
+}
+
+/** A pasted answer to a protected form must never reach the model as an ordinary follow-up. */
+export async function protectInput(chat: Chat, reply?: string) {
+  const { route, actor, rpc, target, t } = chat;
+  const waiting = await chat.deps.prisma.run.findFirst({
+    where: {
+      threadId: route.threadId,
+      spaceId: actor.spaceId,
+      userId: actor.userId,
+      status: "waiting_input",
+    },
+    select: { id: true },
+  });
+  if (!waiting && !reply) return false;
+  const snapshot = waiting ? await rpc.threads.get(target) : null;
+  const pending = answerableAskMessageIds(snapshot, actor.userId);
+  const protectedRequest = snapshot?.messages.find(
+    (m) => pending.has(m.id) && m.blocks.some(isSecretAskBlock),
+  );
+  if (protectedRequest) {
+    await showCard(chat, {
+      text: t(
+        "正在等待安全输入。这条消息没有转发给助手。请打开原请求填写，或取消请求后继续聊天。",
+        "Secure input is pending. This message was not forwarded. Use the secure form or dismiss the request to continue.",
+      ),
+      rows: [
+        openButton(chat, t("打开请求", "Open request"), `message:${protectedRequest.id}`),
+        ...(!route.groupId
+          ? [
+              [
+                button(t("取消请求", "Dismiss"), "decline", {
+                  id: protectedRequest.id,
+                  run: protectedRequest.runId,
+                }),
+              ],
+            ]
+          : []),
+      ],
+      protect: true,
+    });
+    return true;
+  }
+  if (!reply) return false;
+  const parent = snapshot?.messages.find((m) => m.id === reply) ?? (await messageAt(chat, reply));
+  if (
+    !parent?.blocks.some(
+      (b) =>
+        isSecretAskBlock(b) ||
+        (b.kind === "ask" && (b.approvalEffectId || b.instructionUpdate)) ||
+        b.kind === "tool_question",
+    )
+  )
+    return false;
+  await showCard(chat, {
+    text: chat.t("请用原卡片上的按钮处理此请求。", "Use the controls on the original request."),
+    rows: [openButton(chat, chat.t("打开请求", "Open request"), `message:${reply}`)],
+  });
+  return true;
+}
+
+/** Ordinary quoted questions use the same answer endpoint as the web client. */
+export async function replyToQuestion(chat: Chat, id: string, text: string, nonce: string) {
+  const message = await messageAt(chat, id);
+  const ask = message?.blocks.find((b) => b.kind === "ask");
+  if (!message || !ask) return false;
+  if (isSecretAskBlock(ask) || ask.approvalEffectId || ask.instructionUpdate)
+    throw new IsolationError();
+  if (ask.status === "answered") return false;
+  await answer(chat, { command: "answer", id, run: message.runId, value: text }, nonce);
+  return true;
+}
+
+export async function perform(chat: Chat, action: Action, nonce: string, edit?: number) {
+  const { t, rpc, target, client, route, deps } = chat;
+  const show = (card: Parameters<typeof showCard>[1]) => showCard(chat, card, edit);
+  const { command, id, value } = action;
+  if (command === "focus" || command === "dismissFocus") {
+    if (!id || route.groupId) throw new IsolationError();
+    const message = await messageAt(chat, id);
+    const choice = message?.blocks.find((b) => b.kind === "choice");
+    if (!choice || choice.answerId || (message?.botId && message.botId !== client.botId)) {
+      return showCard(chat, {
+        text: t("请求已处理或过期。", "Already handled or expired."),
+        silent: true,
+      });
+    }
+    if (command === "dismissFocus") return rpc.onboarding.dismissFocus({ botId: client.botId });
+    if (!value || !choice.options.some((option) => option.id === value)) throw new IsolationError();
+    return rpc.onboarding.choose({ botId: client.botId, optionId: value });
+  }
+  if (["answer", "toggle", "question", "submit", "decline"].includes(command))
+    return answer(chat, action, nonce, edit);
+  if (command === "stop") return stopRun(chat, action.run);
+  if (command === "retry") {
+    const snap = await rpc.threads.get(target);
+    if (
+      !snap.run?.retryable ||
+      snap.run.userId !== chat.actor.userId ||
+      (action.run && snap.run.id !== action.run)
+    )
+      return showCard(chat, { text: t("没有可重试的任务。", "No failed task to retry.") });
+    await rpc.threads.retry({ ...target, runId: snap.run.id });
+    return;
+  }
+  if (command === "status") return show(await statusCard(chat));
+  if (command === "progress" && id) {
+    const message = await messageAt(chat, id);
+    if (!message) throw new IsolationError();
+    const steps = message.blocks.flatMap((b) => (b.kind === "steps" ? b.steps : []));
+    return showCard(chat, {
+      text: compact(formatSteps(steps) || t("已完成", "Completed"), 4000),
+      rows: [openButton(chat, t("完整执行记录", "Full activity"), `message:${id}`)],
+      replyTo: edit,
+      silent: true,
+    });
+  }
+  if (command === "listen" && id) {
+    const message = await messageAt(chat, id);
+    const text = message && visibleText(message);
+    if (!text || message.role !== "bot") throw new IsolationError();
+    try {
+      return await speak(chat, text, edit);
+    } catch {
+      return showCard(chat, {
+        text: t(
+          "无法朗读这条消息。请检查语音服务和文本长度。",
+          "Can’t read this message aloud. Check the voice service or message length.",
+        ),
+        rows: [openButton(chat, t("语音设置", "Voice settings"), "voice")],
+      });
+    }
+  }
+  if (command === "read" || command === "unread") {
+    if (command === "unread") {
+      await rpc.threads.markUnread({ ...target, messageId: id });
+      return showCard(chat, { text: t("已标为未读", "Marked unread"), silent: true });
+    }
+    // A browser may already have posted messages Telegram has yet to receive.
+    const displayed = id
+      ? (await messageAt(chat, id))?.seq
+      : (
+          await deps.prisma.message.findFirst({
+            where: {
+              threadId: route.threadId,
+              id: {
+                in: (
+                  await deps.prisma.telegramReceipt.findMany({
+                    where: {
+                      routeId: route.id,
+                      messageId: { not: null },
+                      telegramId: { not: null },
+                    },
+                    orderBy: { createdAt: "desc" },
+                    take: 40,
+                    select: { messageId: true },
+                  })
+                ).flatMap((r) => (r.messageId ? [r.messageId] : [])),
+              },
+            },
+            orderBy: { seq: "desc" },
+            select: { seq: true },
+          })
+        )?.seq;
+    if (displayed == null)
+      return showCard(chat, {
+        text: t("还没有可标记的消息。", "No messages to mark yet."),
+        silent: true,
+      });
+    await rpc.threads.markRead({ ...target, displayedSeq: displayed });
+    return showCard(chat, { text: t("已标为已读", "Marked read"), silent: true });
+  }
+  if (command === "pin" && id) {
+    const pins = await rpc.threads.pins(target);
+    const pinned = !pins.some((p) => p.messageId === id);
+    await rpc.threads.setPin({ ...target, messageId: id, pinned });
+    return showCard(chat, {
+      text: pinned ? t("已置顶", "Pinned") : t("已取消置顶", "Unpinned"),
+      silent: true,
+    });
+  }
+  if (command === "history" || command === "pins") return history(chat, action, edit);
+  if (command === "chat" && id) {
+    const m = await messageAt(chat, id);
+    if (!m) throw new IsolationError();
+    const result = await showCard(chat, {
+      text: compact(messageSummary(m) || t("查看消息", "View message"), 4000),
+      rows: [
+        [
+          button(t("置顶 / 取消", "Toggle pin"), "pin", { id }),
+          button(t("稍后读", "Mark unread"), "unread", { id }),
+          ...openButton(chat, t("定位原文", "Open original"), `message:${id}`),
+        ],
+      ],
+    });
+    await remember(chat, `history:${result}`, result, id);
+    return;
+  }
+  if (command === "search") {
+    if (!value)
+      return show({ text: t("在 /search 后输入关键词。", "Type a search after /search.") });
+    const { hits } = await rpc.search.query({ q: value });
+    const matches = hits.filter(
+      (h) =>
+        h.messageId &&
+        (route.groupId ? h.groupId === route.groupId : h.botId === client.botId && !h.groupId),
+    );
+    return show({
+      text: matches.length
+        ? t("搜索结果", "Search results")
+        : t("本会话没有匹配的结果。", "No matches in this chat."),
+      rows: [
+        ...matches
+          .slice(0, 10)
+          .map((h) => [button(h.snippet || h.title, "chat", { id: h.messageId })]),
+        openButton(chat, t("搜索全部会话", "Search all chats"), "search"),
+      ],
+    });
+  }
+  if (route.groupId) {
+    return show({
+      text: t("请在私聊中管理助手。", "Manage this bot in private."),
+      rows: [openButton(chat, t("打开会话", "Open chat"))],
+    });
+  }
+  const botId = client.botId;
+  switch (command) {
+    case "home":
+      return show(home(chat, (await rpc.bots.get({ botId })).name));
+    case "help":
+      return show(helpCard(chat));
+    case "settings":
+      return show(settingsCard(chat));
+    case "files":
+      return files(chat, action, edit);
+    case "file":
+      if (id) return sendFile(chat, id);
+      break;
+    case "export": {
+      const result = await rpc.threads.exportMarkdown(target);
+      return chat.api.upload(route.chatId, {
+        name: result.fileName,
+        mimeType: "text/markdown",
+        bytes: Buffer.from(result.markdown),
+      });
+    }
+    case "model":
+    case "thinking":
+    case "chooseModel":
+    case "chooseEffort":
+      return models(chat, action, edit);
+    case "tasks":
+    case "routine":
+      return routines(chat, action, edit);
+    case "toggleRoutine":
+    case "run": {
+      const task = (await rpc.routines.list({ botId })).find(
+        (r) => r.id === id && r.editable !== false,
+      );
+      if (!task) throw new IsolationError();
+      if (command === "run") {
+        await rpc.routines.testRun({ routineId: task.id, clientNonce: nonce });
+        return showCard(chat, {
+          text: t(`已启动「${task.name}」`, `Started “${task.name}”`),
+          silent: true,
+        });
+      }
+      await rpc.routines.update({ routineId: task.id, active: value === "true" });
+      return routines(chat, { command: "routine", id: task.id }, edit);
+    }
+    case "language":
+    case "mute":
+    case "voice":
+    case "detail": {
+      const updated = await deps.prisma.telegramClient.update({
+        where: { id: client.id },
+        data: {
+          ...(command === "detail" ? { detailed: value === "true" } : {}),
+          ...(command === "mute" ? { muted: value === "true" } : {}),
+          ...(command === "voice" ? { voice: value } : {}),
+          ...(command === "language" ? { language: value } : {}),
+        },
+      });
+      Object.assign(client, {
+        language: updated.language,
+        muted: updated.muted,
+        detailed: updated.detailed,
+        voice: updated.voice,
+      });
+      await show(settingsCard(chat));
+      return settingsChanged(deps, client.userId, true);
+    }
+    case "groups": {
+      const status = await rpc.telegramClient.get({ botId });
+      return show({
+        text: status?.groups.length
+          ? t("已连接的群聊", "Linked groups")
+          : t("在私人群内发送 /bind 连接群聊。", "Send /bind in a private group to connect it."),
+        rows: [
+          ...(status?.groups.map((g) => [button(g.name, "unbind", { id: g.id })]) ?? []),
+          [
+            {
+              text: t("添加到私人群", "Add to a private group"),
+              url: `https://t.me/${client.username}?startgroup=rakazo`,
+            },
+          ],
+          [button(t("‹ 返回", "‹ Back"), "settings")],
+        ],
+      });
+    }
+    case "createGroup":
+      if (id && value) return createGroup(chat, id, value, edit);
+      break;
+    case "confirmBind":
+      if (id && value) return bindGroup(chat, id, value, edit);
+      break;
+    case "unbind":
+      if (id)
+        return show({
+          text: t(
+            "解除这个群的同步？已有消息将保留。",
+            "Disconnect this group? Existing messages will stay.",
+          ),
+          rows: [
+            [
+              button(t("解除同步", "Disconnect"), "confirmUnbind", { id }, "danger"),
+              button(t("取消", "Cancel"), "groups"),
+            ],
+          ],
+        });
+      break;
+    case "confirmUnbind":
+      if (id) {
+        await rpc.telegramClient.update({
+          botId,
+          clientId: client.id,
+          action: { kind: "unlinkGroup", groupId: id },
+        });
+        return show({ text: t("已解除群同步", "Group disconnected") });
+      }
+      break;
+    case "computer":
+      return show({
+        text: t("助手电脑", "Computer"),
+        rows: [openButton(chat, t("打开电脑", "Open computer"), "computer")],
+      });
+    default:
+      break;
+  }
+}

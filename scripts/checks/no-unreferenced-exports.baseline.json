@@ -337,7 +337,6 @@
   "packages/adapters/src/providers/messaging/photon/photon-messaging.ts:PhotonProjectCredentials",
   "packages/adapters/src/providers/messaging/sendblue/sendblue-emulator.ts:EmulatorInboundInput",
   "packages/adapters/src/providers/messaging/telegram/telegram-messaging.ts:TelegramBotCredentials",
-  "packages/adapters/src/providers/messaging/telegram/telegram-messaging.ts:telegramPayloads",
   "packages/adapters/src/providers/messaging/whatsapp/whatsapp-messaging.ts:whatsappPayloads",
   "packages/adapters/src/providers/object-storage/azure-blob/azure-blob-object-storage.ts:AzureBlobObjectStorageConfig",
   "packages/adapters/src/providers/object-storage/azure-blob/azure-entra-credential.ts:EntraTokenCredential",

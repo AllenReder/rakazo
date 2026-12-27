@@ -1,5 +1,7 @@
 import type { DeploymentMessagingField } from "@rakazo/contracts";
 import { ATTACHMENT_MAX_BYTES } from "@rakazo/contracts";
+import { ClientError } from "@rakazo/core";
+import { runAsSystemInTransaction } from "@rakazo/db";
 import { z } from "zod";
 import { larkMessaging } from "../providers/messaging/lark/lark-messaging.js";
 import { linqDeploymentCodec } from "../providers/messaging/linq/linq-messaging.js";
@@ -81,6 +83,15 @@ const telegramDeploymentCodec: DeploymentMessagingProviderCodec<
 > = {
   provider: "telegram",
   parse: (raw) => TelegramDeploymentSchema.parse(raw),
+  async assertCanEnable(tx, config) {
+    const telegramBotId = config.botToken.split(":")[0]!;
+    const used = await runAsSystemInTransaction(
+      tx,
+      "exclude bots assigned to personal Telegram clients",
+      () => tx.telegramClient.findUnique({ where: { telegramBotId }, select: { id: true } }),
+    );
+    if (used) throw new ClientError("CONFLICT", "This bot is already paired as a Telegram client.");
+  },
   summarize: (config) => {
     const details = {
       ...(config.groups === false ? { groups: false } : {}),
@@ -218,6 +229,9 @@ function registerCodec<TConfig extends { provider: string; enabled: boolean }>(
   return {
     provider: codec.provider,
     parse: (raw) => codec.parse(raw),
+    assertCanEnable: codec.assertCanEnable
+      ? (tx, config) => codec.assertCanEnable!(tx, codec.parse(config))
+      : undefined,
     summarize: (config) => codec.summarize(codec.parse(config)),
     mount: (config, context) => codec.mount(codec.parse(config), context),
   };

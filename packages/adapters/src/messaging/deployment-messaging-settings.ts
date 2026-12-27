@@ -35,6 +35,7 @@ export interface DeploymentMessagingProviderCodec<
 > {
   readonly provider: string;
   parse(raw: unknown): TConfig;
+  assertCanEnable?(tx: Prisma.TransactionClient, config: TConfig): Promise<void>;
   mount(config: TConfig, context: MessagingMountContext): MessagingPlatform;
   summarize(config: TConfig): Omit<DeploymentMessagingSummary, "configured">;
 }
@@ -248,6 +249,7 @@ export class DeploymentMessagingSettings {
           ) {
             throw new ConcurrentConfigChangeError();
           }
+          if (config.enabled) await codec.assertCanEnable?.(tx, config);
           await tx.integrationProviderConfig.upsert({
             where: { id: rowId },
             create: { id: rowId, ciphertext: stored.ciphertext },

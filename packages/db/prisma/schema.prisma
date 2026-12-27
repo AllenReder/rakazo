@@ -30,6 +30,7 @@ model AiDataDecision {
 }
 
 model User {
+  telegramClients TelegramClient[]
   botTemplateShares BotTemplateShare[]
   browserSyncConnections BrowserSyncConnection[]
   oauthClients OauthClient[]
@@ -180,6 +181,8 @@ model SignupSurvey {
 }
 
 model Session {
+  telegramClientId String?
+  telegramClient TelegramClient? @relation(fields: [telegramClientId], references: [id], onDelete: Cascade)
   oauthRefreshTokens OauthRefreshToken[]
   oauthAccessTokens OauthAccessToken[]
   id                   String   @id
@@ -195,6 +198,7 @@ model Session {
 
   @@unique([token])
   @@index([userId])
+  @@index([telegramClientId])
   @@map("session")
 }
 
@@ -1394,6 +1398,7 @@ model SpaceVoicePreference {
 }
 
 model Bot {
+  telegramClient TelegramClient?
   organizationLoginGrants OrganizationLoginGrant[]
   meetingSessions MeetingSession[]
   screenGeneration Int @default(0)
@@ -1580,6 +1585,7 @@ model ChatGroupMember {
 }
 
 model Thread {
+  telegramRoute TelegramRoute?
   id                          String     @id @default(cuid())
   spaceId                     String
   space                       Space      @relation(fields: [spaceId], references: [id], onDelete: Cascade)
@@ -4331,4 +4337,82 @@ model ExternalTrigger {
   @@index([status, expiresAt])
   @@index([provider, app, event, externalId])
   @@map("external_triggers")
+}
+
+/// Credentials and pairing state are private to the server. An empty owner means unpaired.
+model TelegramClient {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  botId          String   @unique
+  bot            Bot      @relation(fields: [botId], references: [id], onDelete: Cascade)
+  telegramBotId  String   @unique
+  username       String
+  ciphertext     String
+  ownerId        String?
+  ownerName      String?
+  pairDigest     String?  @unique
+  pairExpiresAt  DateTime?
+  candidateId    String?
+  candidateName  String?
+  offset         Int      @default(0)
+  lastError      String?
+  muted          Boolean  @default(false)
+  detailed       Boolean  @default(true)
+  voice          String   @default("off")
+  language       String   @default("zh")
+  createdAt      DateTime @default(now())
+  routes         TelegramRoute[]
+  actions        TelegramAction[]
+  sessions       Session[]
+
+  @@index([userId])
+  @@map("telegram_clients")
+}
+
+/// A private conversation or a group with a designated receiver. A binding never follows a moved chat.
+model TelegramRoute {
+  id           String   @id @default(cuid())
+  clientId     String
+  client       TelegramClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  threadId     String   @unique
+  thread       Thread   @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  chatId       String
+  groupId      String?  @unique
+  clientIds    String[]
+  cursor       Int
+  paused       Boolean  @default(false)
+  receipts     TelegramReceipt[]
+
+  @@unique([clientId, chatId])
+  @@index([chatId])
+  @@map("telegram_routes")
+}
+
+/// Store only the correspondence and render fingerprint, never another copy of chat content.
+model TelegramReceipt {
+  routeId     String
+  route       TelegramRoute @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  key         String
+  messageId   String?
+  telegramId  Int?
+  digest      String?
+  createdAt   DateTime @default(now())
+
+  @@id([routeId, key])
+  @@index([routeId, telegramId])
+  @@index([routeId, messageId])
+  @@map("telegram_receipts")
+}
+
+model TelegramAction {
+  id           String   @id
+  clientId     String
+  client       TelegramClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  chatId       String
+  payload      Json
+  expiresAt    DateTime
+
+  @@index([clientId, expiresAt])
+  @@map("telegram_actions")
 }

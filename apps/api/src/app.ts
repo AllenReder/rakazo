@@ -57,6 +57,7 @@ import {
   withHostComputerScreen,
 } from "@rakazo/adapters";
 import { createAuth, emailCopyAvailable, isBlockedAuthPath } from "@rakazo/auth";
+import { telegramMiniApp } from "@rakazo/auth/telegram-mini-app";
 import type { ModelCredential } from "@rakazo/contracts";
 import { settleWithTimeout } from "@rakazo/core";
 import { encryptionKeyWarning } from "@rakazo/core/node/secrets-guard";
@@ -151,6 +152,7 @@ import { handleHttpError } from "./rpc-errors.js";
 import { organizationLoginBrowser } from "./spaces/organization-login-browser.js";
 import type { SpaceDeletionDeps } from "./spaces/space-deletion.js";
 import { afterSpaceDeparture } from "./spaces/space-departure.js";
+import { startTelegramClients } from "./telegram/runtime.js";
 import { cspReportRoutes } from "./telemetry/csp-report.js";
 import { desktopSsoRoutes } from "./telemetry/desktop-sso.js";
 import { monitoringRoutes } from "./telemetry/monitoring.js";
@@ -196,11 +198,14 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     connectors: connectorOverrides = [],
     pipedream: pipedreamOverride,
     messaging: messagingOverride,
+    deploymentCodecs,
     email: emailOverride,
     notifications: notificationsOverride,
     billing: billingOverride,
     remoteConnectors,
     modelConnectionFetch,
+    telegramFetch,
+    telegramLaunchKey,
     pluginRepoFetcher,
     pluginMarketplaceRead,
     logger: loggerOverride,
@@ -308,6 +313,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
         deploymentModelConfigured: env.deploymentModelConfigured,
         openSignup: env.messagingOpenSignup,
         pollInboundMessages: true,
+        deploymentCodecs,
       });
   const { messaging, installations: messagingInstallations } = messagingSetup;
   const { email, localEmailEmulator, lifecycleEmailKinds, botEmail } = apiEmail(env, {
@@ -415,7 +421,16 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   const mcpAuth = await prepareMcpAuthorization(env, prisma);
   const auth = createAuth(prisma, {
     enrollMember: organizationEnrollment(env.enrollmentOrganizationId, { prisma, events, billing }),
-    mcpOAuthPlugins: mcpAuth?.plugins,
+    serverPlugins: [
+      ...(mcpAuth?.plugins ?? []),
+      telegramMiniApp(prisma, async (id, data) =>
+        (await import("@rakazo/adapters/telegram-client")).verifyTelegramLaunch(
+          id,
+          data,
+          telegramLaunchKey,
+        ),
+      ),
+    ],
     directoryProvisioning: Boolean(directory),
     apiKeyRequestsPerMinute: env.apiKeyRequestsPerMinute,
     analytics,
@@ -633,6 +648,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   );
   const routerDeps: RouterDeps = {
     realtime,
+    telegramFetch,
     phoneCalls: phoneCalls.service,
     organizationLoginBrowser: await organizationLoginBrowser(env.encryptionKey),
     // The server's own screen is independent of a routine's paired-computer approval.
@@ -869,6 +885,10 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
         })
       : undefined;
 
+  const stopTelegramClients = await startTelegramClients(
+    { deps: routerDeps, router },
+    shutdown.signal,
+  );
   const seatWorker = await startSeatWorker(seatPool, billing, REQUEST_DRAIN_MS, seatUrl);
   app.route(
     "/",
@@ -924,6 +944,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
         const runsStopped = Promise.all([runs?.stop(), phoneCalls.drain()]);
         // The next release polls for chat messages now; replies from turns still running send.
         await messagingRuntime?.stopReceiving();
+        await stopTelegramClients();
         await options.connectionsClosed;
         // Handlers still running would otherwise query the pool after it ends.
         const requestsSettled = settleWithTimeout(inFlight.settled(), REQUEST_DRAIN_MS);

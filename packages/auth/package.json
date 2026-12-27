@@ -9,6 +9,7 @@
       "development": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./telegram-mini-app": "./src/telegram-mini-app.ts",
     "./mcp-oauth": {
       "types": "./src/mcp-oauth.ts",
       "development": "./src/mcp-oauth.ts",

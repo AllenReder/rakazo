@@ -41,8 +41,8 @@ export function stoppedRoutineNote(routineName: string) {
   return `Stopped the routine "${routineName}".`;
 }
 
-/** A helper card's message, or the specific run selected in the routines list. */
-type StopScope = string | { routineId: string; runId: string };
+/** A helper card, the routine selected in the list, or a client control tied to one owned run. */
+type StopScope = string | { routineId: string; runId: string } | { runId: string; userId: string };
 
 const stopRunSelect = {
   id: true,
@@ -78,7 +78,7 @@ export async function stopThreadRuns(
  * Stop's database half, run in the caller's transaction: cancels the thread's active runs, and
  * the background helpers it started, and clears its pending steering under the thread lock.
  * `note` says so in the chat when anything was cancelled. A scope limits Stop to the named
- * helper or routine run. Call finishThreadStop after commit.
+ * selected run or helper. Call finishThreadStop after commit.
  */
 export function cancelThreadRuns(
   actor: Pick<Actor, "spaceId">,
@@ -92,22 +92,24 @@ export function cancelThreadRuns(
     sourceMessage: { threadId: target.threadId },
   };
   const helperMessageId = typeof scope === "string" ? scope : undefined;
-  const routineRun = typeof scope === "object" ? scope : undefined;
+  const scopedRun = typeof scope === "object" ? scope : undefined;
   const work = helperMessageId
     ? { ...helpers, sourceMessageId: helperMessageId }
-    : routineRun
+    : scopedRun
       ? {
           spaceId: actor.spaceId,
           threadId: target.threadId,
-          id: routineRun.runId,
-          routineId: routineRun.routineId,
+          id: scopedRun.runId,
+          ...("routineId" in scopedRun
+            ? { routineId: scopedRun.routineId }
+            : { userId: scopedRun.userId }),
         }
       : conversationRunsWhere(target.threadId);
   return async (tx: Prisma.TransactionClient) => {
     await tx.$queryRaw`SELECT id FROM threads WHERE id = ${target.threadId} FOR UPDATE`;
     const where = { ...work, status: runStatusSources("cancelled") };
     const stoppedAt = new Date();
-    const cancelled = routineRun
+    const cancelled = scopedRun
       ? await cancelRunsInTransaction(
           tx,
           await tx.run.findMany({ where, select: stopRunSelect }),
@@ -119,7 +121,7 @@ export function cancelThreadRuns(
           select: stopRunSelect,
         });
     const ids = cancelled.map((run) => run.id);
-    if (!routineRun) await clearEndedRunState(tx, ids);
+    if (!scopedRun) await clearEndedRunState(tx, ids);
     if (!scope) {
       await tx.steeringMessage.deleteMany({
         where: {

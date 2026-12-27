@@ -26,7 +26,7 @@ import {
 import type { PrismaClient, SecurityEventType } from "@rakazo/db";
 import { clearAccountIdentity, recordSecurityEvent, runAsSystem } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
-import type { BetterAuthOptions } from "better-auth";
+import type { BetterAuthOptions, BetterAuthPlugin } from "better-auth";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import {
@@ -122,7 +122,7 @@ export { unprovenAddressRecord } from "./unproven-address.js";
 export { welcomeEmail } from "./welcome-email.js";
 
 export interface AuthEnv {
-  mcpOAuthPlugins?: ReturnType<typeof mcpOAuthPlugins>;
+  serverPlugins?: Array<ReturnType<typeof mcpOAuthPlugins>[number] | BetterAuthPlugin>;
   analytics?: ProductAnalytics;
   partnerProgram?: PartnerProgram;
   passwordAuth?: boolean;
@@ -477,7 +477,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
       },
     },
     plugins: [
-      ...(env.mcpOAuthPlugins ?? []),
+      ...(env.serverPlugins ?? []),
       ...(rateLimit.enabled ? [emailRateLimit(prisma)] : []),
       socialCallbackProtection(),
       unprovenAddress(),
