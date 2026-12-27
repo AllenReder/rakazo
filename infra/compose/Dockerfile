@@ -67,8 +67,10 @@ COPY --chmod=755 apps/api apps/api
 COPY --chmod=755 apps/worker apps/worker
 COPY --chmod=755 apps/web apps/web
 RUN pnpm --filter @rakazo/db generate
+# Keep the web bundler and the API viewer builds from peaking together on self-hosted machines.
 RUN RAKAZO_ALLOW_DEV_SECRETS=1 pnpm --parallel \
-  --filter @rakazo/api --filter @rakazo/worker --filter @rakazo/web build
+  --filter @rakazo/api --filter @rakazo/worker build
+RUN RAKAZO_ALLOW_DEV_SECRETS=1 pnpm --filter @rakazo/web build
 # Build and test tooling stays here; the runtime takes its dependencies from the deps stage.
 RUN find . -name node_modules -type d -prune -exec rm -rf {} + \
   && rm -rf packages/testkit
