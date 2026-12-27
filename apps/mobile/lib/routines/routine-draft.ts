@@ -342,6 +342,7 @@ export function routineSaveRequest(
         active: draft.active,
         ...(draft.modelKey ? routineModelUpdate(draft) : {}),
         sendToMessagingApp: draft.sendToMessagingApp,
+        resultDelivery: draft.resultDelivery,
         ...(endsAt ? { endsAt } : {}),
         notify: kept?.notify ?? true,
         subscriptions: [
