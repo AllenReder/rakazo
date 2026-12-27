@@ -1,9 +1,10 @@
 import type { ClientUpdate, TelegramMessage } from "@rakazo/adapters/telegram-client";
-import { TelegramRequestError } from "@rakazo/adapters/telegram-client";
+import { TelegramRequestError, telegramText } from "@rakazo/adapters/telegram-client";
 import {
   ATTACHMENT_MAX_COUNT,
   MessageReactionSchema,
   SEARCH_QUERY_MAX_LENGTH,
+  truncateReplyQuote,
 } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
 import { IsolationError } from "@rakazo/db";
@@ -13,6 +14,7 @@ import { menu, setPrivateMenu } from "./bot-menu.js";
 import type { Command } from "./cards.js";
 import {
   deliverCard,
+  groupJump,
   isConnectionOwner,
   linkedMessage,
   openButton,
@@ -22,6 +24,7 @@ import {
   showCard,
 } from "./cards.js";
 import { confirmationCode, digest, settingsChanged } from "./connections.js";
+import { applyCorrection, offerCorrection } from "./edits.js";
 import { groupChat } from "./group-roster.js";
 import { groupAllowed, groupMentions, offerGroups, pauseGroup, privateChat } from "./groups.js";
 import { fileUnavailable, importMedia, mediaIn } from "./media.js";
@@ -62,7 +65,11 @@ function commandOf(message: TelegramMessage, username: string) {
   if (!entity) return;
   const [name, at] = text.slice(1, entity.length).split("@");
   if (at && at.toLowerCase() !== username.toLowerCase()) return { name: "other", args: "" };
-  return { name: name?.toLowerCase() ?? "", args: text.slice(entity.length).trim() };
+  return {
+    name: name?.toLowerCase() ?? "",
+    args: text.slice(entity.length).trim(),
+    directed: Boolean(at),
+  };
 }
 
 async function pair(receiver: Receiver, message: TelegramMessage) {
@@ -117,20 +124,21 @@ async function pair(receiver: Receiver, message: TelegramMessage) {
 }
 
 async function startLink(chat: Chat, value: string) {
-  if (value && value.length <= 64 && !chat.route.groupId) {
-    const intent = Buffer.from(value, "base64url").toString();
-    if (intent.startsWith("group:")) {
-      const group = await chat.deps.prisma.telegramRoute.findUnique({
-        where: { id: intent.slice(6), clientIds: { has: chat.client.id }, paused: false },
-      });
-      if (group?.groupId) {
-        const mini = openButton(chat, chat.t("打开群聊", "Open group"), `group:${group.groupId}`);
+  if (value.startsWith("rk_") && !chat.route.groupId) {
+    const jump = await groupJump(chat, value);
+    if (jump) {
+      const source = await openChat(chat.receiver, jump.route);
+      if ((await source.stillAuthorized()) && (await groupAllowed(chat.receiver, jump.route))) {
         return showCard(chat, {
-          text: chat.t("在 Rakazo 中继续群聊", "Continue the group chat in Rakazo"),
-          rows: [mini],
+          text: chat.t("继续查看这条群聊消息", "Continue from this group message"),
+          rows: [openButton(chat, chat.t("打开 Rakazo", "Open Rakazo"), jump.target)],
+          protect: true,
         });
       }
     }
+    return showCard(chat, {
+      text: chat.t("链接已过期或群聊已断开。", "This link expired or the group was disconnected."),
+    });
   }
   return perform(chat, { command: "home" }, "");
 }
@@ -162,6 +170,7 @@ async function incomingMessage(chat: Chat, messages: TelegramMessage[]) {
     if (
       [
         ...menu.map(([name]) => String(name)),
+        "bots",
         "pins",
         "groups",
         "computer",
@@ -183,11 +192,30 @@ async function incomingMessage(chat: Chat, messages: TelegramMessage[]) {
     });
   }
   if (await protectInput(chat, reply)) return;
-  const captions = messages.map((m) => m.text ?? m.caption ?? "").filter(Boolean);
+  if (replyId && !reply && message.text && !mediaIn(message)) {
+    const search = await receipt(chat, `search:${replyId}`);
+    if (search) {
+      if (Date.now() - search.createdAt.getTime() > 15 * 60_000)
+        return showCard(chat, {
+          text: t("这次搜索已过期，请重新发送 /search。", "Search expired. Send /search again."),
+        });
+      return perform(
+        chat,
+        { command: "search", value: message.text.slice(0, SEARCH_QUERY_MAX_LENGTH) },
+        nonce,
+      );
+    }
+  }
+  const captions = messages.map(telegramText).filter(Boolean);
   if (reply && !mediaIn(message) && message.text) {
     await remember(chat, `in:${nonce}`, message.message_id);
     if (await replyToQuestion(chat, reply, message.text, nonce)) return;
   }
+  if (messages.some(mediaIn))
+    void bestEffort(
+      "Telegram upload status",
+      chat.api.call("sendChatAction", { chat_id: route.chatId, action: "typing" }),
+    );
   const media = await importMedia(chat, messages, nonce);
   const text = [...captions, ...media.transcripts].join("\n\n").trim() || message.sticker?.emoji;
   if (!text && !media.ids.length) {
@@ -199,13 +227,17 @@ async function incomingMessage(chat: Chat, messages: TelegramMessage[]) {
     });
   }
   await remember(chat, `in:${nonce}`, message.message_id);
-  const mentions = await groupMentions(chat, text ?? "");
+  const mentions = await groupMentions(chat, messages);
   const sent = await rpc.threads.send({
     ...chat.target,
     expectedThreadId: route.threadId,
     clientNonce: nonce,
     text,
     replyToMessageId: reply,
+    replyQuote:
+      reply && message.quote?.text.trim()
+        ? truncateReplyQuote(message.quote.text.trim())
+        : undefined,
     mentions: mentions?.length ? mentions : undefined,
     artifactIds: media.ids.length ? media.ids : undefined,
     imageHandling: media.ids.length ? "confirm" : undefined,
@@ -250,7 +282,15 @@ async function callback(chat: Chat, query: NonNullable<ClientUpdate["callback_qu
     }),
   );
   if (!ref || !valid || !query.message) return;
-  await perform(chat, ref.action, `telegram-action-${digest(query.id)}`, query.message.message_id);
+  if (ref.action.command === "correct" || ref.action.command === "skipEdit") {
+    await applyCorrection(chat, ref.action, query.message);
+    return;
+  }
+  const key =
+    ref.action.command === "run"
+      ? JSON.stringify([route.id, query.message.message_id, query.data])
+      : query.id;
+  await perform(chat, ref.action, `telegram-action-${digest(key)}`, query.message.message_id);
 }
 
 export async function receiveUpdates(receiver: Receiver, batch: ClientUpdate[]) {
@@ -265,7 +305,7 @@ export async function receiveUpdates(receiver: Receiver, batch: ClientUpdate[]) 
   const query = first.callback_query;
   const reaction = first.message_reaction;
   const stopped = first.stopped_message_generation;
-  const message = first.message;
+  const message = first.message ?? first.edited_message;
   const source =
     query?.message?.chat ?? reaction?.chat ?? message?.chat ?? stopped?.chat ?? membership?.chat;
   if (!source || source.type === "channel") return;
@@ -290,6 +330,7 @@ export async function receiveUpdates(receiver: Receiver, batch: ClientUpdate[]) 
     await issue(receiver, null);
   if (message?.sender_chat || message?.business_connection_id) return;
   const command = message && commandOf(message, client.username);
+  if (first.edited_message && command) return;
   if (
     message &&
     groupChat(source) &&
@@ -303,7 +344,7 @@ export async function receiveUpdates(receiver: Receiver, batch: ClientUpdate[]) 
   });
   if (!route || Boolean(route.groupId) !== groupChat(source)) return;
   if (route.groupId) {
-    if (!query && route.clientId !== client.id) return;
+    if (!query && !membership && !command?.directed && route.clientId !== client.id) return;
     if (!(await groupAllowed(receiver, route))) {
       await pauseGroup(receiver, route);
       return;
@@ -313,6 +354,10 @@ export async function receiveUpdates(receiver: Receiver, batch: ClientUpdate[]) 
   const chat = await openChat(receiver, route);
   try {
     if (query) return await callback(chat, query);
+    if (first.edited_message) {
+      await offerCorrection(chat, first.edited_message);
+      return;
+    }
     if (stopped) {
       await stopRun(chat, undefined, stopped.draft_id);
       return;
@@ -323,9 +368,8 @@ export async function receiveUpdates(receiver: Receiver, batch: ClientUpdate[]) 
           r.type === "emoji" &&
           !reaction.old_reaction.some((old) => old.type === "emoji" && old.emoji === r.emoji),
       );
-      const parsed = MessageReactionSchema.safeParse(
-        added?.type === "emoji" ? added.emoji : undefined,
-      );
+      const emoji = added?.type === "emoji" ? added.emoji : undefined;
+      const parsed = MessageReactionSchema.safeParse(emoji === "❤" ? "❤️" : emoji);
       const messageId = await linkedMessage(chat, reaction.message_id);
       if (parsed.success && messageId) {
         const clientNonce = `telegram-reaction-${client.id}-${first.update_id}`;
@@ -349,7 +393,7 @@ export async function receiveUpdates(receiver: Receiver, batch: ClientUpdate[]) 
     receiver.signal.throwIfAborted();
     if (error instanceof TelegramRequestError) {
       if (error.kind === "tooLarge") {
-        await fileUnavailable(chat, true);
+        await fileUnavailable(chat, true, true);
         return;
       }
       if (error.kind === "blocked") {

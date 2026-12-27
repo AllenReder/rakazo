@@ -91,5 +91,18 @@ export async function openChat(receiver: Receiver, route: Route) {
     });
   const rpc = createRouterClient(receiver.router, { context: { actor, signal, stillAuthorized } });
   const t = (zh: string, en: string) => label(client, zh, en);
-  return { actor, client, api, route, target, deps, signal, rpc, t, receiver, stillAuthorized };
+  return {
+    actor,
+    client,
+    api,
+    route,
+    target,
+    deps,
+    signal,
+    rpc,
+    t,
+    receiver,
+    stillAuthorized,
+    quiet: false,
+  };
 }

@@ -1,170 +1,32 @@
-import { generateKeyPairSync, sign } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { registeredDeploymentMessagingCodecs } from "@rakazo/adapters";
-import type { createApp } from "@rakazo/api/app";
-import type { RpcOutput, RpcPath } from "@rakazo/contracts";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { sign } from "node:crypto";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { discardBotIntroRun } from "../discard-bot-intro.js";
 import { sessionCookieHeader } from "../index.js";
 import { asSystem } from "../system-db.js";
-
-type Handles = Awaited<ReturnType<typeof createApp>>;
-const identity = 651231;
-const owner = 32111;
-const other = 37111;
-
-const user = (id: number) => ({ id, is_bot: false, first_name: "Reader" });
-const dm = (text: string, id: number, from = owner) => ({
-  message_id: id,
-  chat: { type: "private", id: from },
-  from: user(from),
-  date: Math.floor(Date.now() / 1000),
-  text,
-  ...(text.startsWith("/")
-    ? { entities: [{ type: "bot_command", offset: 0, length: text.split(" ")[0]!.length }] }
-    : {}),
-});
-
-const room = { id: -210, type: "supergroup", title: "Team" };
-const wait = { timeout: 10_000, interval: 50 };
-const tokenFor = (id: number) => `${id}:${"fake".repeat(9)}`;
-class FakeTelegram {
-  constructor(
-    readonly bot = identity,
-    readonly username = "TestAssistantBot",
-  ) {}
-  count = 3;
-  publicChat = false;
-  admin = identity;
-  webhook = "";
-  readonly updates: { update_id: number; [name: string]: unknown }[] = [];
-  readonly requests: {
-    method: string;
-    text: string;
-    chat_id: string;
-    message_id: number;
-    disable_notification?: boolean;
-    reply_markup?: { inline_keyboard: { callback_data?: string; text: string }[][] };
-  }[] = [];
-  wake?: () => void;
-  add(event: Record<string, unknown>) {
-    this.updates.push({ ...event, update_id: this.updates.length + 1 });
-    this.wake?.();
-  }
-  fetch: typeof fetch = async (url, init) => {
-    const method = String(url).split("/").pop()!;
-    const args = JSON.parse(String(init?.body ?? "{}"));
-    const send = (result: unknown) => Response.json({ ok: true, result });
-    if (method === "getMe")
-      return send({
-        id: this.bot,
-        username: this.username,
-        first_name: "Assistant",
-        is_bot: true,
-      });
-    if (method === "getWebhookInfo") return send({ url: this.webhook });
-    if (method === "getChat")
-      return send({ ...room, ...(this.publicChat ? { username: "ExampleGroup" } : {}) });
-    if (method === "getChatMemberCount") return send(this.count);
-    if (method === "getChatMember")
-      return send({
-        status:
-          args.user_id === owner
-            ? "creator"
-            : args.user_id === this.admin
-              ? "administrator"
-              : "member",
-        user: { ...user(args.user_id), is_bot: args.user_id !== owner },
-      });
-    if (method === "getUpdates") {
-      const read = () => this.updates.filter((u) => u.update_id >= args.offset);
-      if (!read().length && args.timeout) {
-        await new Promise<void>((resolve, reject) => {
-          const abort = () => reject(init?.signal?.reason);
-          this.wake = () => {
-            init?.signal?.removeEventListener("abort", abort);
-            resolve();
-          };
-          if (init?.signal?.aborted) abort();
-          else init?.signal?.addEventListener("abort", abort, { once: true });
-        });
-      }
-      return send(read());
-    }
-    const message_id =
-      args.message_id ?? this.requests.length + (this.bot === identity ? 100 : 500);
-    this.requests.push({ ...args, method, message_id });
-    return send(method === "sendMessage" || method === "editMessageText" ? { message_id } : true);
-  };
-}
+import type { FakeTelegram } from "./telegram/fixture.js";
+import {
+  dm,
+  identity,
+  other,
+  owner,
+  room,
+  telegramFixture,
+  tokenFor,
+  user,
+  wait,
+} from "./telegram/fixture.js";
 
 describe.skipIf(!process.env.VERIFY_DATABASE)("personal Telegram client", () => {
+  const fixture = telegramFixture();
+  const { rpc, post, requestPairing, signing, origin } = fixture;
   let telegram: FakeTelegram;
   let second: FakeTelegram;
-  beforeEach(() => {
-    telegram = new FakeTelegram();
-    second = new FakeTelegram(identity + 1, "SecondAssistantBot");
-  });
-  const signing = generateKeyPairSync("ed25519");
-  const origin = "http://127.0.0.1:5173";
-  let app: Handles;
-  let dataDir: string;
+  let app: typeof fixture.app;
   let cookie: string;
   let botId: string;
-  const post = async (method: string, body: unknown) =>
-    app.app.request(`/rpc/${method}`, {
-      method: "POST",
-      headers: { cookie, origin, "content-type": "application/json" },
-      body: JSON.stringify({ json: body }),
-    });
-  async function rpc<T extends RpcPath>(method: T, body: unknown = {}): Promise<RpcOutput<T>> {
-    const response = await post(method, body);
-    if (!response.ok)
-      throw new Error(`${method} returned ${response.status}: ${await response.text()}`);
-    return ((await response.json()) as { json: RpcOutput<T> }).json;
-  }
-  beforeAll(async () => {
-    dataDir = mkdtempSync(path.join(tmpdir(), "personal-telegram-"));
-    app = await (await import("@rakazo/api/app")).createApp({
-      databaseUrl: process.env.DATABASE_URL!,
-      agentRuntime: "scripted",
-      sandboxProvider: "fake",
-      wakeupDriver: "memory",
-      dataDir,
-      telegramFetch: (url, opts) =>
-        (String(url).includes(`bot${identity + 1}:`) ? second : telegram).fetch(url, opts),
-      telegramLaunchKey: signing.publicKey,
-      deploymentCodecs: registeredDeploymentMessagingCodecs().filter(
-        (c) => c.provider === "telegram",
-      ),
-    });
-    const response = await app.app.request("/api/auth/sign-up/email", {
-      method: "POST",
-      headers: { origin, "content-type": "application/json" },
-      body: JSON.stringify({
-        name: "Owner",
-        email: "telegram-owner@example.test",
-        password: "test-password-123",
-      }),
-    });
-    expect(response.status).toBeLessThan(400);
-    cookie = sessionCookieHeader(response);
-    const bot = await rpc("bots/create", {
-      name: "Desk",
-      instructions: "",
-      description: "",
-      notifyOnFinish: true,
-    });
-    botId = bot.id;
-    await discardBotIntroRun(app, cookie, botId);
+  beforeEach(() => {
+    ({ telegram, second, app, cookie, botId } = fixture);
   });
-  afterAll(async () => {
-    await app?.stop();
-    if (dataDir) rmSync(dataDir, { force: true, recursive: true });
-  });
-
   it("requires confirmation, mirrors without echoes and ignores unpaired senders, duplicate updates and stale controls", async () => {
     const key = tokenFor(identity);
     const pair = await rpc("telegramClient/connect", { botId, token: key, language: "en" });
@@ -264,7 +126,7 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("personal Telegram client", () => 
       callback_query: {
         id: "stranger",
         from: user(other),
-        data: old!.reply_markup!.inline_keyboard[0]![0]!.callback_data,
+        data: old!.reply_markup!.inline_keyboard.flat().find((b) => b.callback_data)!.callback_data,
         message: dm("menu", old!.message_id),
       },
     });
@@ -390,31 +252,6 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("personal Telegram client", () => 
     });
   });
 
-  async function requestPairing(
-    botId: string,
-    transport: FakeTelegram,
-    from = owner,
-    replaceId?: string,
-  ) {
-    const pair = await rpc("telegramClient/connect", {
-      botId,
-      ...(replaceId ? { replaceId } : { token: tokenFor(transport.bot) }),
-      language: "en",
-    });
-    const code = new URL(pair.link).searchParams.get("start");
-    transport.add({ message: dm(`/start ${code}`, transport.updates.length + 1, from) });
-    const confirm = await vi.waitFor(async () => {
-      const status = await rpc("telegramClient/get", { botId });
-      expect(status?.candidate?.code).toBeTruthy();
-      return {
-        botId,
-        clientId: pair.client.id,
-        action: { kind: "approve", code: status?.candidate?.code },
-      };
-    }, wait);
-    return confirm;
-  }
-
   it("routes a private group once, preserves each sender and pauses before a changed roster receives anything", async () => {
     const companion = await rpc("bots/create", {
       name: "Buddy",
@@ -458,7 +295,10 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("personal Telegram client", () => 
         expect(await groupStatus()).toEqual([{ id: group.id, name: group.name, paused: false }]),
       wait,
     );
-    const incoming = say("@SecondAssistantBot group question", 12);
+    const incoming = {
+      ...say("@SecondAssistantBot group question", 12),
+      entities: [{ type: "mention", offset: 0, length: "@SecondAssistantBot".length }],
+    };
     telegram.add({ message: incoming });
     second.add({ message: incoming });
     const here = (t: FakeTelegram) =>
@@ -480,6 +320,31 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("personal Telegram client", () => 
         (r) => r.chat_id === String(owner) && r.text?.includes("group question"),
       ),
     ).toBe(false);
+    // The addressed bot can receive a directed command even if only the receiver is admin.
+    second.add({ message: say("/status@SecondAssistantBot", 21) });
+    const jump = await vi.waitFor(() => {
+      const link = here(second)
+        .flatMap((r) => r.reply_markup?.inline_keyboard.flat() ?? [])
+        .find((b) => b.url);
+      expect(link?.url).toBeDefined();
+      return new URL(link!.url!);
+    }, wait);
+    const deepLink = jump.searchParams.get("start")!;
+    expect(deepLink.length).toBeLessThanOrEqual(64);
+    expect(deepLink).not.toContain(group.id);
+    second.add({ message: dm(`/start ${deepLink}`, 22) });
+    await vi.waitFor(() => {
+      const links = second.requests
+        .filter((r) => r.chat_id === String(owner))
+        .flatMap((r) => r.reply_markup?.inline_keyboard.flat() ?? []);
+      expect(
+        links.some(
+          (link) =>
+            link.web_app &&
+            new URL(link.web_app.url).searchParams.get("open") === `group:${group.id}`,
+        ),
+      ).toBe(true);
+    }, wait);
     const followup = {
       ...say("group followup", 13),
       reply_to_message: {
@@ -508,6 +373,41 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("personal Telegram client", () => 
       wait,
     );
     expect(here(second).some((r) => r.text?.includes("team update"))).toBe(false);
+    const routine = await rpc("routines/create", {
+      botId,
+      name: "Team digest",
+      prompt: "work for 2 seconds",
+      crons: ["0 8 * * *"],
+      resultDelivery: { originalChat: false, groupIds: [group.id] },
+    });
+    // The owner sees the creation notice in the source chat, separate from running the task.
+    await vi.waitFor(
+      () =>
+        expect(
+          telegram.requests.some(
+            (r) =>
+              r.chat_id === String(owner) &&
+              r.method === "sendMessage" &&
+              r.text.includes(routine.name),
+          ),
+        ).toBe(true),
+      wait,
+    );
+    const since = telegram.requests.length;
+    const run = await rpc("routines/testRun", {
+      routineId: routine.id,
+      clientNonce: "digest-group-only",
+    });
+    const afterTrigger = () =>
+      telegram.requests
+        .slice(since)
+        .filter((r) => r.method === "sendMessage" || r.method === "sendMessageDraft");
+    await vi.waitFor(async () => {
+      const { runs } = await rpc("routines/history", { routineId: routine.id });
+      expect(runs.find((item) => item.id === run.runId)?.groupsPosted).toBe(1);
+      expect(afterTrigger().some((r) => r.chat_id === String(room.id))).toBe(true);
+    }, wait);
+    expect(afterTrigger().map((r) => r.chat_id)).toEqual([String(room.id)]);
     telegram.count = 4;
     await rpc("threads/send", {
       groupId: group.id,

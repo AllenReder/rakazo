@@ -48,6 +48,7 @@ export class LiveProgress {
   private sending?: Promise<void>;
   private last = 0;
   private visible = "";
+  private refresh?: ReturnType<typeof setTimeout>;
   constructor(
     private chat: Chat,
     readonly runId: string,
@@ -69,9 +70,15 @@ export class LiveProgress {
         name: String(event.payload.name),
       });
     } else if (event.type !== "run.started") return;
+    this.paint();
+  }
+
+  private paint() {
+    if (this.signal.aborted) return;
     this.pending = true;
     this.sending ??= this.flush().finally(() => {
       this.sending = undefined;
+      if (this.pending) this.paint();
     });
   }
 
@@ -87,7 +94,8 @@ export class LiveProgress {
       if (this.signal.aborted) return;
       this.pending = false;
       const text = progressText(this.blocks, client.detailed);
-      if (text === this.visible && this.last) continue;
+      if (text === this.visible && this.last && (!this.draft || Date.now() - this.last < 22_000))
+        continue;
       this.last = Date.now();
       try {
         if (this.draft) {
@@ -104,6 +112,9 @@ export class LiveProgress {
               this.signal,
             );
             this.visible = text;
+            // Telegram expires a draft after 30 seconds, even while a tool is still running.
+            clearTimeout(this.refresh);
+            if (!this.signal.aborted) this.refresh = setTimeout(() => this.paint(), 24_000);
             continue;
           } catch (error) {
             if (!(error instanceof TelegramRequestError && error.kind === "rejected")) return;
@@ -130,6 +141,7 @@ export class LiveProgress {
 
   async finish() {
     this.done.abort();
+    clearTimeout(this.refresh);
     await this.sending;
   }
 }

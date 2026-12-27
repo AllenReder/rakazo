@@ -13,17 +13,19 @@ import { settingsChanged } from "./connections.js";
 import { bindGroup, createGroup, guardGroup } from "./groups.js";
 import { sendFile, speak } from "./media.js";
 import {
+  botDirectory,
   files,
   helpCard,
   history,
   home,
   models,
-  routines,
   settingsCard,
+  shortcuts,
   statusCard,
 } from "./menus.js";
 import { draftId, formatSteps } from "./progress.js";
 import { askCard, messageAt, messageSummary, visibleText } from "./render.js";
+import { routines } from "./routines.js";
 import type { Chat } from "./session.js";
 import { compact } from "./session.js";
 
@@ -251,12 +253,14 @@ export async function perform(chat: Chat, action: Action, nonce: string, edit?: 
     const text = message && visibleText(message);
     if (!text || message.role !== "bot") throw new IsolationError();
     try {
-      return await speak(chat, text, edit);
+      const voice = await speak(chat, id, text, edit, action.page, value);
+      await remember(chat, `speech:${voice.message_id}`, voice.message_id, id);
+      return;
     } catch {
       return showCard(chat, {
         text: t(
-          "无法朗读这条消息。请检查语音服务和文本长度。",
-          "Can’t read this message aloud. Check the voice service or message length.",
+          "无法朗读这条消息。请检查语音设置或重新打开原文。",
+          "Can’t read this message aloud. Check voice settings or reopen the original.",
         ),
         rows: [openButton(chat, t("语音设置", "Voice settings"), "voice")],
       });
@@ -328,8 +332,20 @@ export async function perform(chat: Chat, action: Action, nonce: string, edit?: 
     return;
   }
   if (command === "search") {
-    if (!value)
-      return show({ text: t("在 /search 后输入关键词。", "Type a search after /search.") });
+    if (!value) {
+      await guardGroup(chat);
+      const prompt = await chat.api.call("sendMessage", {
+        chat_id: route.chatId,
+        text: t("回复这条消息，搜索当前会话。", "Reply to search this chat."),
+        reply_markup: {
+          force_reply: true,
+          input_field_placeholder: t("搜索关键词", "Search terms"),
+        },
+        disable_notification: true,
+      });
+      await remember(chat, `search:${prompt.message_id}`, prompt.message_id);
+      return;
+    }
     const { hits } = await rpc.search.query({ q: value });
     const matches = hits.filter(
       (h) =>
@@ -356,6 +372,10 @@ export async function perform(chat: Chat, action: Action, nonce: string, edit?: 
   }
   const botId = client.botId;
   switch (command) {
+    case "app":
+      return show(shortcuts(chat));
+    case "bots":
+      return show(await botDirectory(chat, action));
     case "home":
       return show(home(chat, (await rpc.bots.get({ botId })).name));
     case "help":
@@ -382,19 +402,24 @@ export async function perform(chat: Chat, action: Action, nonce: string, edit?: 
       return models(chat, action, edit);
     case "tasks":
     case "routine":
+    case "taskHistory":
       return routines(chat, action, edit);
+    case "stopRoutine":
     case "toggleRoutine":
     case "run": {
-      const task = (await rpc.routines.list({ botId })).find(
+      const task = (await rpc.routines.list({ botId, includeActiveRuns: true })).find(
         (r) => r.id === id && r.editable !== false,
       );
       if (!task) throw new IsolationError();
+      if (command === "stopRoutine") {
+        if (action.run && action.run === task.activeRunId)
+          await rpc.routines.stopRun({ botId, routineId: task.id, runId: action.run });
+        return routines(chat, { command: "routine", id: task.id }, edit);
+      }
       if (command === "run") {
+        if (task.activeRunId) return routines(chat, { command: "routine", id: task.id }, edit);
         await rpc.routines.testRun({ routineId: task.id, clientNonce: nonce });
-        return showCard(chat, {
-          text: t(`已启动「${task.name}」`, `Started “${task.name}”`),
-          silent: true,
-        });
+        return routines(chat, { command: "routine", id: task.id }, edit);
       }
       await rpc.routines.update({ routineId: task.id, active: value === "true" });
       return routines(chat, { command: "routine", id: task.id }, edit);

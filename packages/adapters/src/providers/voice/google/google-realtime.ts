@@ -7,7 +7,8 @@ import type {
 } from "@rakazo/adapter-kit";
 import { getLogger } from "@rakazo/logging";
 import { openRealtimeSocket } from "../../../voice/realtime-ws.js";
-import { pcm16ToUlaw, resamplePcm16, ulawToPcm16 } from "./google-audio.js";
+import { resamplePcm16 } from "../../../voice/resample-pcm16.js";
+import { pcm16ToUlaw, ulawToPcm16 } from "./google-audio.js";
 import { DUPLEX_MODEL, openGoogleDuplex } from "./google-duplex.js";
 import { googleLiveMeter } from "./realtime-usage.js";
 

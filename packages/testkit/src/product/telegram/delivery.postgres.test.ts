@@ -1,0 +1,412 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { asSystem } from "../../system-db.js";
+import { dm, owner, telegramFixture, wait } from "./fixture.js";
+
+describe.skipIf(!process.env.VERIFY_DATABASE)("Telegram delivery", () => {
+  const fixture = telegramFixture();
+  const { rpc } = fixture;
+
+  beforeEach(async () => {
+    const { telegram, botId } = fixture;
+    const pair = await fixture.requestPairing(botId, telegram);
+    await rpc("telegramClient/update", pair);
+    await vi.waitFor(
+      () =>
+        expect(
+          telegram.requests.some(
+            (r) => r.method === "sendMessage" && r.reply_markup?.inline_keyboard.length,
+          ),
+        ).toBe(true),
+      wait,
+    );
+  });
+
+  const received = () =>
+    vi.waitFor(async () => {
+      const { app, botId, telegram } = fixture;
+      const client = await asSystem(app.prisma).telegramClient.findUniqueOrThrow({
+        where: { botId },
+      });
+      expect(client.offset).toBe(telegram.updates.length + 1);
+    }, wait);
+
+  it("joins Telegram media in order across pulls, keeps each quote and only uploads once on replay", async () => {
+    const { botId, telegram } = fixture;
+    const document = (name: string, id: number) => ({
+      ...dm("", id),
+      text: undefined,
+      media_group_id: "study",
+      document: { file_id: name, file_name: name, mime_type: "text/plain" },
+      caption: id === 101 ? "album message" : undefined,
+    });
+    const first = document("a.txt", 101),
+      last = document("b.txt", 102);
+    telegram.files.set("a.txt", Buffer.from("first attachment"));
+    telegram.files.set("b.txt", Buffer.from("second attachment"));
+    telegram.add({ message: first });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    telegram.add({ message: last });
+    await received();
+    const thread = () => rpc("threads/get", { botId });
+    const albumMessages = async () =>
+      (await thread()).messages.filter(
+        (m) =>
+          m.role === "user" &&
+          m.blocks.some((b) => b.kind === "text" && b.text === "album message"),
+      );
+    const messages = await albumMessages();
+    expect(messages).toHaveLength(1);
+    const files = messages[0]!.blocks.flatMap((b) => (b.kind === "file" ? [b] : []));
+    expect(files.map((f) => f.name)).toEqual(["a.txt", "b.txt"]);
+    const bytes = await Promise.all(
+      files.map(async (f) =>
+        Buffer.from(
+          (await rpc("artifacts/get", { botId, artifactId: f.artifactId })).contentBase64,
+          "base64",
+        ).toString(),
+      ),
+    );
+    expect(bytes).toEqual(["first attachment", "second attachment"]);
+    telegram.add({ message: first });
+    telegram.add({ message: last });
+    telegram.add({ message: { ...dm("about the last item", 103), reply_to_message: last } });
+    await received();
+    expect(telegram.downloads).toBe(2);
+    expect(await albumMessages()).toHaveLength(1);
+    const reply = (await thread()).messages.find(
+      (m) =>
+        m.role === "user" &&
+        m.blocks.some((b) => b.kind === "text" && b.text === "about the last item"),
+    );
+    expect(reply?.replyToMessageId).toBe(messages[0]!.id);
+    expect(telegram.uploads).toHaveLength(0);
+  });
+
+  it("keeps untranscribed voice audio, rejects oversized files before download and sends browser files natively", async () => {
+    const { botId, telegram } = fixture;
+    const voice = Buffer.from("OggS test audio");
+    telegram.files.set("memo", voice);
+    telegram.add({
+      message: {
+        ...dm("", 201),
+        text: undefined,
+        voice: { file_id: "memo", mime_type: "audio/ogg" },
+      },
+    });
+    await received();
+    const snapshot = await rpc("threads/get", { botId });
+    const file = snapshot.messages
+      .flatMap((m) => m.blocks)
+      .find((b) => b.kind === "file" && b.name === "voice.ogg");
+    if (file?.kind !== "file") throw new Error("Missing voice file");
+    const saved = await rpc("artifacts/get", { botId, artifactId: file.artifactId });
+    expect(Buffer.from(saved.contentBase64, "base64")).toEqual(voice);
+    const calls = telegram.downloads;
+    telegram.add({
+      message: {
+        ...dm("", 202),
+        text: undefined,
+        document: { file_id: "large", file_name: "large.txt", file_size: 32 * 1024 * 1024 },
+      },
+    });
+    await received();
+    expect(telegram.downloads).toBe(calls);
+    const contents = Buffer.from("a shared document");
+    const shared = await rpc("artifacts/create", {
+      botId,
+      name: "project.txt",
+      mimeType: "text/plain",
+      contentBase64: contents.toString("base64"),
+      clientNonce: "browser-file",
+    });
+    await rpc("threads/send", {
+      botId,
+      text: "check my document",
+      artifactIds: [shared.id],
+      clientNonce: "browser-send-file",
+    });
+    await vi.waitFor(
+      () =>
+        expect(telegram.uploads).toContainEqual({
+          method: "sendDocument",
+          name: "project.txt",
+          bytes: contents,
+          chatId: String(owner),
+        }),
+      wait,
+    );
+  });
+
+  it("recovers a missed browser turn after restart without replaying sent messages, callbacks or a user's turn", async () => {
+    const { telegram, botId } = fixture;
+    const first = dm("received before restart", 301);
+    telegram.add({ message: first });
+    await received();
+    const deliveries = (text: string) =>
+      telegram.requests.filter((r) => r.method === "sendMessage" && r.text?.includes(text));
+    await vi.waitFor(() => expect(deliveries(first.text)).toHaveLength(1), wait);
+    telegram.deliveryOutage = true;
+    await rpc("threads/send", {
+      botId,
+      text: "while unreachable",
+      clientNonce: "web-during-outage",
+    });
+    await vi.waitFor(() => expect(telegram.failedDeliveries).toBeGreaterThan(0), wait);
+    telegram.deliveryOutage = false;
+    await fixture.restart();
+    telegram.add({ message: first });
+    telegram.add({ message: dm("received after restart", 302) });
+    await received();
+    await vi.waitFor(() => {
+      expect(deliveries("while unreachable")).toHaveLength(2);
+      expect(deliveries("received after restart")).toHaveLength(1);
+    }, wait);
+    expect(deliveries(first.text)).toHaveLength(1);
+    const state = await rpc("threads/get", { botId });
+    expect(
+      state.messages.filter(
+        (m) =>
+          m.role === "user" && m.blocks.some((b) => b.kind === "text" && b.text === first.text),
+      ),
+    ).toHaveLength(1);
+  }, 30_000);
+
+  it("links the correct account, separates searches from prompts and marks the selected message read", async () => {
+    const { telegram, botId, origin } = fixture;
+    const client = await rpc("telegramClient/get", { botId });
+    const menu = telegram.requests.find((r) => r.method === "setChatMenuButton");
+    expect(menu?.chat_id).toBe(String(owner));
+    const url = new URL(menu!.menu_button!.web_app!.url);
+    expect(url.origin).toBe(origin);
+    expect(url.searchParams.get("client")).toBe(client?.id);
+    const q = "sunflower";
+    telegram.add({ message: dm(`data for ${q} index`, 401) });
+    telegram.add({ message: dm("/search", 402) });
+    await received();
+    const prompt = telegram.requests.find((r) => r.reply_markup?.force_reply);
+    expect(prompt).toBeDefined();
+    telegram.add({
+      message: { ...dm(q, 403), reply_to_message: dm("search", prompt!.message_id) },
+    });
+    telegram.add({ message: { ...dm("/unread", 404), reply_to_message: dm("anchor", 401) } });
+    await received();
+    expect(
+      telegram.requests.some((r) =>
+        r.reply_markup?.inline_keyboard?.flat().some((b) => b.text.includes(q)),
+      ),
+    ).toBe(true);
+    const snapshot = await rpc("threads/get", { botId });
+    expect(
+      snapshot.messages.some(
+        (m) => m.role === "user" && m.blocks.some((b) => b.kind === "text" && b.text === q),
+      ),
+    ).toBe(false);
+    const anchor = snapshot.messages.find((m) =>
+      m.blocks.some((b) => b.kind === "text" && b.text.includes("data for sunflower")),
+    )!;
+    telegram.add({ message: { ...dm("/read", 405), reply_to_message: dm("anchor", 401) } });
+    await received();
+    const read = await asSystem(fixture.app.prisma).threadRead.findFirstOrThrow({
+      where: { threadId: snapshot.threadId },
+    });
+    expect(read.lastReadSeq).toBe(anchor.seq);
+  });
+
+  it("streams a live draft and only stops the owned run the phone saw, even after another run starts", async () => {
+    const { telegram, botId } = fixture;
+    const run = async (clientNonce: string) => {
+      const next = telegram.requests.length;
+      const sent = await rpc("threads/send", { botId, text: "work until I stop", clientNonce });
+      const draft = await vi.waitFor(() => {
+        const item = telegram.requests
+          .slice(next)
+          .find((r) => r.method === "sendMessageDraft" && r.can_stop && r.draft_id);
+        expect(item).toBeDefined();
+        return item!.draft_id!;
+      }, wait);
+      const state = async () =>
+        (await asSystem(fixture.app.prisma).run.findUniqueOrThrow({ where: { id: sent.runId! } }))
+          .status;
+      return { draft, state };
+    };
+    const stop = (draft_id: number) =>
+      telegram.add({
+        stopped_message_generation: { draft_id, chat: { id: owner, type: "private" } },
+      });
+    const first = await run("tg-draft-1");
+    stop(first.draft);
+    await vi.waitFor(async () => expect(await first.state()).toBe("cancelled"), wait);
+    const second = await run("tg-draft-2");
+    stop(first.draft);
+    await received();
+    expect(await second.state()).toBe("running");
+    telegram.add({ message: dm("/stop", 410) });
+    await vi.waitFor(async () => expect(await second.state()).toBe("cancelled"), wait);
+  }, 35_000);
+
+  it("falls back to a single editable status with a run-bound Stop when native drafts are unavailable", async () => {
+    const { telegram, botId } = fixture;
+    telegram.rejectDraft = true;
+    const sent = await rpc("threads/send", {
+      botId,
+      text: "work until I stop",
+      clientNonce: "tg-fallback",
+    });
+    const status = await vi.waitFor(async () => {
+      const link = await asSystem(fixture.app.prisma).telegramReceipt.findFirst({
+        where: { key: `work:${sent.runId}` },
+      });
+      const card = telegram.requests.find((r) => r.message_id === link?.telegramId);
+      expect(card?.reply_markup?.inline_keyboard.flat().some((b) => b.callback_data)).toBe(true);
+      return card!;
+    }, wait);
+    const stop = status.reply_markup!.inline_keyboard.flat().find((b) => b.callback_data)!;
+    telegram.add({
+      callback_query: {
+        id: "stop-fallback",
+        from: dm("", 1).from,
+        data: stop.callback_data,
+        message: dm("progress", status.message_id),
+      },
+    });
+    await vi.waitFor(async () => {
+      const state = await asSystem(fixture.app.prisma).run.findUniqueOrThrow({
+        where: { id: sent.runId! },
+      });
+      expect(state.status).toBe("cancelled");
+      expect(
+        telegram.requests.some(
+          (r) =>
+            r.message_id === status.message_id &&
+            r.method === "editMessageText" &&
+            !r.reply_markup?.inline_keyboard.flat().some((b) => b.callback_data),
+        ),
+      ).toBe(true);
+    }, wait);
+    expect(
+      telegram.requests.filter(
+        (r) => r.method === "sendMessage" && r.message_id === status.message_id,
+      ),
+    ).toHaveLength(1);
+  }, 25_000);
+
+  it("keeps Telegram links and verified excerpts, and only submits the latest edit after confirmation", async () => {
+    const { telegram, botId } = fixture;
+    const source = {
+      ...dm("read these notes today", 600),
+      entities: [{ type: "text_link", offset: 11, length: 5, url: "https://example.test/read" }],
+    };
+    telegram.add({ message: source });
+    telegram.add({
+      message: {
+        ...dm("why this excerpt?", 601),
+        quote: { text: "read these", position: 0 },
+        reply_to_message: source,
+      },
+    });
+    await received();
+    const mine = async () =>
+      (await rpc("threads/get", { botId })).messages.filter((m) => m.role === "user");
+    const initial = await mine();
+    const message = initial.find((m) =>
+      m.blocks.some((b) => b.kind === "text" && b.text.includes("https://example.test/read")),
+    );
+    expect(message).toBeDefined();
+    expect(initial.find((m) => m.replyToMessageId === message!.id)?.replyQuote).toBe("read these");
+    const offer = async (text: string, edit_date: number) => {
+      const edit = { ...dm(text, 600), edit_date };
+      const start = telegram.requests.length;
+      telegram.add({ edited_message: edit });
+      await received();
+      const notice = telegram.requests
+        .slice(start)
+        .find(
+          (r) =>
+            r.reply_markup?.inline_keyboard?.[0]?.length === 2 &&
+            r.reply_markup.inline_keyboard[0]?.every((b) => b.callback_data),
+        );
+      expect(notice).toBeDefined();
+      return {
+        data: notice!.reply_markup!.inline_keyboard[0]![0]!.callback_data,
+        message: { ...dm("edit", notice!.message_id), reply_to_message: edit },
+      };
+    };
+    const a = await offer("first revision", 123);
+    const b = await offer("latest revision", 124);
+    const click = (id: string, action: typeof a) =>
+      telegram.add({ callback_query: { from: source.from, id, ...action } });
+    click("old-edit", a);
+    await received();
+    expect((await mine()).length).toBe(initial.length);
+    click("current-edit", b);
+    click("current-edit-again", b);
+    await received();
+    const updated = await mine();
+    expect(updated.length).toBe(initial.length + 1);
+    expect(updated.at(-1)?.replyToMessageId).toEqual(message!.id);
+    expect(
+      updated.at(-1)?.blocks.some((b) => b.kind === "text" && b.text === "latest revision"),
+    ).toBe(true);
+  });
+
+  it("uses the selected speech connection both ways and only speaks automatically after voice input", async () => {
+    const { botId, telegram } = fixture;
+    const link = await rpc("telegramClient/get", { botId });
+    vi.stubEnv("AGENT_RUNTIME", "scripted");
+    try {
+      await rpc("voice/connect", { provider: "scripted", apiKey: "scripted-speech-only" });
+      await rpc("telegramClient/update", {
+        botId,
+        clientId: link!.id,
+        action: {
+          kind: "preferences",
+          language: "en",
+          detailed: true,
+          muted: false,
+          voice: "voice",
+        },
+      });
+      telegram.files.set("recording", Buffer.from("test recording"));
+      telegram.add({
+        message: {
+          ...dm("", 711),
+          text: undefined,
+          voice: { file_id: "recording", mime_type: "audio/ogg" },
+        },
+      });
+      await received();
+      await vi.waitFor(
+        () => expect(telegram.uploads.some((f) => f.method === "sendVoice")).toBe(true),
+        wait,
+      );
+      expect(
+        telegram.requests.some(
+          (r) => r.reply_parameters?.message_id === 711 && r.text?.includes("test microphone"),
+        ),
+      ).toBe(true);
+      const snapshot = await rpc("threads/get", { botId });
+      const recorded = snapshot.messages.find(
+        (m) =>
+          m.role === "user" &&
+          m.blocks.some((b) => b.kind === "text" && b.text.includes("test microphone")),
+      );
+      expect(recorded).toBeDefined();
+      expect(recorded?.blocks.some((b) => b.kind === "file")).toBe(false);
+      telegram.add({ message: dm("a plain text turn", 712) });
+      await received();
+      await vi.waitFor(
+        () =>
+          expect(
+            telegram.requests.some(
+              (r) => r.method === "sendMessage" && r.text?.includes("a plain text turn"),
+            ),
+          ).toBe(true),
+        wait,
+      );
+      expect(telegram.uploads.filter((f) => f.method === "sendVoice")).toHaveLength(1);
+    } finally {
+      await rpc("voice/disconnect", { provider: "scripted" });
+      vi.unstubAllEnvs();
+    }
+  });
+});

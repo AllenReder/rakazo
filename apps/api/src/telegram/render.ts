@@ -1,7 +1,8 @@
 import { TelegramRequestError, telegramParts } from "@rakazo/adapters/telegram-client";
 import type { MessageBlock, ThreadMessage } from "@rakazo/contracts";
 import { NO_RESPONSE } from "@rakazo/contracts";
-import { isApprovalAskBlock, isSecretAskBlock } from "@rakazo/core";
+import { isApprovalAskBlock, isSecretAskBlock, speakable } from "@rakazo/core";
+import { bestEffort } from "@rakazo/logging";
 import type { Button, Card } from "./cards.js";
 import { button, deliverCard, openButton, receipt, remember } from "./cards.js";
 import { fileUnavailable, sendFile, speak } from "./media.js";
@@ -245,7 +246,16 @@ function blockCard(chat: Chat, message: ThreadMessage, block: MessageBlock): Car
       return { text: block.name, rows: rows(t("查看图表", "Open chart")) };
     case "routine_event":
       return {
-        text: `${t("定时任务", "Routine")} · ${block.name}`,
+        text: `${
+          {
+            created: t("已创建定时任务", "Routine created"),
+            updated: t("已更新定时任务", "Routine updated"),
+            enabled: t("已启用定时任务", "Routine enabled"),
+            disabled: t("已暂停定时任务", "Routine paused"),
+            deleted: t("已删除定时任务", "Routine deleted"),
+            ended: t("定时任务已结束", "Routine ended"),
+          }[block.change]
+        } · ${block.name}`,
         rows: rows(t("查看任务", "View routines"), "routines"),
         silent: true,
       };
@@ -290,7 +300,12 @@ export async function renderMessage(chat: Chat, message: ThreadMessage, update =
     options.push(
       button(t(`执行详情 · ${steps.length}`, `Steps · ${steps.length}`), "progress", { id }),
     );
-  if (role === "bot" && text && !route.groupId && client.voice !== "always")
+  const voice =
+    role === "bot" && text && !route.groupId && speakable(text)
+      ? await bestEffort("check Telegram speech availability", chat.rpc.voice.status())
+      : undefined;
+  const canSpeak = voice?.ready && voice.synthesize !== false;
+  if (canSpeak && client.voice !== "always")
     options.push(button(t("朗读", "Listen"), "listen", { id }));
   const prefix = sentByMe
     ? t("来自你", "From you")
@@ -348,6 +363,8 @@ export async function renderMessage(chat: Chat, message: ThreadMessage, update =
           await fileUnavailable(
             chat,
             error instanceof TelegramRequestError && error.kind === "tooLarge",
+            false,
+            b.artifactId,
           ),
           id,
         );
@@ -365,6 +382,7 @@ export async function renderMessage(chat: Chat, message: ThreadMessage, update =
   }
   if (
     !update &&
+    canSpeak &&
     role === "bot" &&
     text &&
     !route.groupId &&
@@ -376,7 +394,7 @@ export async function renderMessage(chat: Chat, message: ThreadMessage, update =
     const key = `read:${id}`;
     if (!(await receipt(chat, key))) {
       try {
-        const sent = await speak(chat, text, anchor);
+        const sent = await speak(chat, id, text, anchor);
         await remember(chat, key, sent.message_id, id);
       } catch {
         // The text is already delivered. Do not replay or retry a paid synthesis.

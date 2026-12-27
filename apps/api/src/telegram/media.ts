@@ -1,3 +1,4 @@
+import { MAX_SPEAK_CHARS } from "@rakazo/adapters";
 import type { TelegramMessage } from "@rakazo/adapters/telegram-client";
 import {
   TelegramRequestError,
@@ -5,11 +6,12 @@ import {
   telegramUploadLimit,
 } from "@rakazo/adapters/telegram-client";
 import { ARTIFACT_NAME_MAX_LENGTH } from "@rakazo/contracts";
-import { deadlineSignal } from "@rakazo/core";
+import { deadlineSignal, toUtterances } from "@rakazo/core";
 import { runAsTenant } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
 import { synthesizeVoice, transcribeInboundVoice } from "../calls/voice.js";
-import { openButton, showCard } from "./cards.js";
+import { button, keyboard, openButton, showCard } from "./cards.js";
+import { digest } from "./connections.js";
 import { guardGroup } from "./groups.js";
 import type { Chat } from "./session.js";
 import { compact } from "./session.js";
@@ -52,10 +54,10 @@ export async function importMedia(chat: Chat, messages: TelegramMessage[], nonce
   );
   const files = messages.flatMap((m) => mediaIn(m) ?? []);
   const voice = files.some((f) => f.voice);
+  if (files.some((f) => f.size > limit)) throw new TelegramRequestError("tooLarge");
   const transcripts: string[] = [];
   const ids: string[] = [];
   for (const [index, f] of files.entries()) {
-    if (f.size > limit) throw new TelegramRequestError("tooLarge");
     const bytes = await api.download(f.id, limit);
     if (f.voice) {
       const text = await bestEffort(
@@ -93,15 +95,29 @@ export async function sendFile(
   return chat.api.upload(
     chat.route.chatId,
     { name: file.name, mimeType: file.mimeType, bytes: Buffer.from(file.contentBase64, "base64") },
-    options,
+    { ...options, silent: options.silent || chat.client.muted || chat.quiet },
   );
 }
 
-export async function speak(chat: Chat, text: string, replyTo?: number) {
-  const { actor, client, api, signal, deps } = chat;
+export async function speak(
+  chat: Chat,
+  id: string,
+  text: string,
+  replyTo?: number,
+  page = 0,
+  version?: string,
+) {
+  const { actor, client, api, signal, deps, route, t } = chat;
+  const parts = toUtterances(text, { minChars: MAX_SPEAK_CHARS, maxChars: MAX_SPEAK_CHARS });
+  const part = parts[page];
+  if (!part || (version && version !== digest(text))) throw new TelegramRequestError("rejected");
+  void bestEffort(
+    "Telegram voice status",
+    api.call("sendChatAction", { chat_id: route.chatId, action: "record_voice" }),
+  );
   const deadline = deadlineSignal(60_000, signal);
   const voice = await runAsTenant(actor, () =>
-    synthesizeVoice(deps, actor, { botId: client.botId, text, signal: deadline }),
+    synthesizeVoice(deps, actor, { botId: client.botId, text: part, signal: deadline }),
   );
   const ext = voice.mimeType.includes("ogg")
     ? "ogg"
@@ -110,16 +126,41 @@ export async function speak(chat: Chat, text: string, replyTo?: number) {
       : voice.mimeType.includes("mp4")
         ? "m4a"
         : "wav";
+  const next =
+    parts.length > page + 1
+      ? await keyboard(chat.receiver, route.chatId, route.id, [
+          [
+            button(
+              t(`继续朗读 · ${page + 2}/${parts.length}`, `Listen · ${page + 2}/${parts.length}`),
+              "listen",
+              { id, page: page + 1, value: digest(text) },
+            ),
+          ],
+        ])
+      : undefined;
   await guardGroup(chat);
   return api.upload(
     chat.route.chatId,
     { name: `reply.${ext}`, bytes: voice.bytes, mimeType: voice.mimeType },
-    { voice: true, silent: true, replyTo },
+    { voice: true, silent: true, replyTo, keyboard: next },
   );
 }
 
-export function fileUnavailable(chat: Chat, oversize: boolean) {
+export function fileUnavailable(
+  chat: Chat,
+  oversize: boolean,
+  incoming = false,
+  artifactId?: string,
+) {
   const { t } = chat;
+  if (incoming)
+    return showCard(chat, {
+      text: t(
+        "文件超过 Telegram 的接收限制。请在 Rakazo 会话里直接添加附件。",
+        "This file exceeds the Telegram download limit. Attach it directly to the Rakazo chat.",
+      ),
+      rows: [openButton(chat, t("打开会话", "Open chat"))],
+    });
   return showCard(chat, {
     text: oversize
       ? t(
@@ -130,6 +171,12 @@ export function fileUnavailable(chat: Chat, oversize: boolean) {
           "文件暂时无法传输，可以在文件库重试。",
           "Couldn’t transfer the file. Try again in Files.",
         ),
-    rows: [openButton(chat, t("打开文件", "Open files"), "files")],
+    rows: [
+      openButton(
+        chat,
+        t("打开文件", "Open files"),
+        artifactId ? `artifact:${artifactId}` : "files",
+      ),
+    ],
   });
 }

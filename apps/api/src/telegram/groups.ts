@@ -1,5 +1,5 @@
 import { advisoryLock } from "@rakazo/adapters";
-import type { TelegramChat } from "@rakazo/adapters/telegram-client";
+import type { TelegramChat, TelegramMessage } from "@rakazo/adapters/telegram-client";
 import { IsolationError, runAsTenant } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
 import { button, openButton, showCard } from "./cards.js";
@@ -249,18 +249,25 @@ export async function senderFor(chat: Chat, botId: string | undefined) {
   return { ...chat, api, client: sender, receiver: { ...receiver, client: sender, api } };
 }
 
-export async function groupMentions(chat: Chat, text: string) {
-  if (!chat.route.groupId || !text.includes("@")) return undefined;
+export async function groupMentions(chat: Chat, messages: TelegramMessage[]) {
+  if (!chat.route.groupId) return undefined;
+  const names = new Set<string>();
+  const ids = new Set<string>();
+  for (const m of messages) {
+    const text = m.text ?? m.caption ?? "";
+    for (const entity of (m.text ? m.entities : m.caption_entities) ?? []) {
+      if (entity.type === "mention")
+        names.add(text.slice(entity.offset + 1, entity.offset + entity.length).toLowerCase());
+      else if (entity.type === "text_mention" && entity.user?.is_bot)
+        ids.add(String(entity.user.id));
+    }
+  }
+  if (!names.size && !ids.size) return undefined;
   const clients = await chat.deps.prisma.telegramClient.findMany({
     where: { id: { in: chat.route.clientIds }, ownerId: chat.client.ownerId },
-    select: { botId: true, username: true },
+    select: { botId: true, username: true, telegramBotId: true },
   });
-  const names = new Set(
-    [...text.matchAll(/(?:^|[^\p{L}\p{N}_])@([a-zA-Z0-9_]{5,32})(?![a-zA-Z0-9_])/gu)].map((m) =>
-      m[1]!.toLowerCase(),
-    ),
-  );
   return clients
-    .filter((c) => names.has(c.username.toLowerCase()))
+    .filter((c) => names.has(c.username.toLowerCase()) || ids.has(c.telegramBotId))
     .map((c) => ({ kind: "bot" as const, id: c.botId }));
 }

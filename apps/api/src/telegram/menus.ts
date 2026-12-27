@@ -18,7 +18,10 @@ export function home(chat: Chat, name: string, welcome = false): Card {
     rows.unshift([
       { text: t("打开 Rakazo", "Open Rakazo"), web_app: { url: app }, style: "primary" },
     ]);
-  rows.push([button(t("使用帮助", "Help"), "help")]);
+  rows.push([
+    ...(app ? [button(t("更多工具", "More tools"), "app")] : []),
+    button(t("使用帮助", "Help"), "help"),
+  ]);
   return {
     text: welcome
       ? `${name} · ${t("已连接", "Connected")}\n\n${t("直接发消息、语音或文件，就能接着聊。", "Send a message, voice note or file to continue.")}`
@@ -27,11 +30,65 @@ export function home(chat: Chat, name: string, welcome = false): Card {
   };
 }
 
-function back(chat: Chat, command: Command = "home") {
+export function shortcuts(chat: Chat): Card {
+  const { t } = chat;
+  const jump = (target: string, zh: string, en: string) => openButton(chat, t(zh, en), target);
+  const enabled = Boolean(miniAppUrl(chat.deps.env.webOrigin, chat.client.id));
+  return {
+    text: enabled
+      ? t("Rakazo 快捷入口", "Rakazo shortcuts")
+      : t(
+          "Mini App 需要 HTTPS 地址。你仍可以使用聊天菜单。",
+          "The Mini App needs an HTTPS address. The chat menu is still available.",
+        ),
+    rows: [
+      [...jump("inbox", "收件箱", "Inbox"), ...jump("search", "搜索", "Search")],
+      [...jump("computer", "电脑", "Computer"), ...jump("files", "文件库", "Files")],
+      [...jump("skills", "技能", "Skills"), ...jump("integrations", "集成", "Integrations")],
+      [...jump("memory", "记忆", "Memory"), ...jump("voice", "语音与通话", "Voice and calls")],
+      [...jump("confirmations", "审批规则", "Approvals"), ...jump("vault", "保管库", "Vault")],
+      [...jump("collections", "列表", "Collections"), ...jump("groups", "新建群聊", "New group")],
+      [
+        button(t("其他助手", "Other bots"), "bots"),
+        button(t("已连接的群", "Linked groups"), "groups"),
+      ],
+      back(chat),
+    ],
+  };
+}
+
+export async function botDirectory(chat: Chat, action: Action): Promise<Card> {
+  const { client, actor, t, deps } = chat;
+  const linked = await deps.prisma.telegramClient.findMany({
+    where: {
+      userId: actor.userId,
+      ownerId: client.ownerId,
+      id: { not: client.id },
+      bot: { userId: actor.userId, spaceId: actor.spaceId, archivedAt: null },
+    },
+    select: { username: true, bot: { select: { name: true } } },
+    orderBy: { bot: { name: "asc" } },
+  });
+  const links = linked.map((b) => [
+    { text: compact(b.bot.name, 58), url: `https://t.me/${b.username}` },
+  ]);
+  return {
+    text: linked.length
+      ? t("点选助手，打开对应的私聊。", "Choose a bot to open its own private chat.")
+      : t("还没有其他已配对的助手。", "No other bots are paired yet."),
+    rows: [
+      ...pageOf(chat, action, links),
+      openButton(chat, t("所有会话", "All chats"), "inbox"),
+      back(chat, "app"),
+    ],
+  };
+}
+
+export function back(chat: Chat, command: Command = "home") {
   return [button(chat.t("‹ 返回", "‹ Back"), command)];
 }
 
-function pageOf(chat: Chat, action: Action, buttons: Button[][], size = 7) {
+export function pageOf(chat: Chat, action: Action, buttons: Button[][], size = 7) {
   const offset = Math.max(
     0,
     Math.min(Math.floor(Math.max(buttons.length - 1, 0) / size), action.page ?? 0),
@@ -84,8 +141,8 @@ export function helpCard(chat: Chat): Card {
   const { t, client } = chat;
   return {
     text: t(
-      `直接聊天，或引用原消息继续。\n\n/status  查看进度、停止任务\n/retry  重试失败的回复\n/model  切换模型和思考强度\n/tasks  管理定时任务\n/files  获取文件\n/search 关键词  搜索本会话\n/history  浏览历史和置顶消息\n/read  同步已读进度\n/unread  标为未读\n/pin  引用消息置顶或取消\n/listen  朗读引用的回复\n/settings  通知与语音\n\n多人格协作\n将已配对助手添加到只有你的私人群里，给其中一个助手管理员权限，然后在群内发送 /bind@${client.username}。`,
-      `Send a message, or quote one to follow up.\n\n/status  Review or stop active work\n/retry  Retry a failed reply\n/model  Change model or thinking\n/tasks  Manage routines\n/files  Get files\n/search query  Search this chat\n/history  Recent and pinned messages\n/read  Mark delivered messages read\n/unread  Mark unread\n/pin  Reply to pin or unpin\n/listen  Read the quoted reply aloud\n/settings  Notifications and voice\n\nFor groups, add your paired bots to a private group with just you. Make one an admin, then send /bind@${client.username} there.`,
+      `直接聊天，或引用原消息继续。\n\n/menu  快捷菜单\n/app  收件箱、工具和应用\n/bots  打开其他助手的私聊\n/status  查看进度、停止任务\n/retry  重试失败的回复\n/model  切换模型和思考强度\n/tasks  管理定时任务\n/files  获取文件\n/search 关键词  搜索本会话\n/history  浏览历史和置顶消息\n/read  同步已读进度\n/unread  标为未读\n/pin  引用消息置顶或取消\n/listen  朗读引用的回复\n/settings  通知与语音\n\n多助手群聊\n将已配对助手添加到只有你的私人群里，给其中一个助手管理员权限，然后在群内发送 /bind@${client.username}。`,
+      `Send a message, or quote one to follow up.\n\n/menu  Quick menu\n/app  Inbox, tools and apps\n/bots  Open another bot\n/status  Review or stop active work\n/retry  Retry a failed reply\n/model  Change model or thinking\n/tasks  Manage routines\n/files  Get files\n/search query  Search this chat\n/history  Recent and pinned messages\n/read  Mark delivered messages read\n/unread  Mark unread\n/pin  Reply to pin or unpin\n/listen  Read the quoted reply aloud\n/settings  Notifications and voice\n\nFor groups, add your paired bots to a private group with just you. Make one an admin, then send /bind@${client.username} there.`,
     ),
     rows: [back(chat)],
   };
@@ -221,73 +278,6 @@ export async function models(chat: Chat, action: Action, edit?: number): Promise
         ...pageOf(chat, action, choices),
         ...(state.thinkingLevels.length ? [[button(t("思考强度", "Thinking"), "thinking")]] : []),
         openButton(chat, t("管理模型", "Manage models"), "models"),
-        back(chat),
-      ],
-    },
-    edit,
-  );
-}
-
-export async function routines(chat: Chat, action: Action, edit?: number) {
-  const { t, client, rpc } = chat;
-  const list = await rpc.routines.list({ botId: client.botId, includeActiveRuns: true });
-  const selected = list.find((r) => r.id === action.id);
-  if (selected) {
-    const next = selected.nextRunAt
-      ? new Intl.DateTimeFormat(client.language === "zh" ? "zh-CN" : "en", {
-          dateStyle: "medium",
-          timeStyle: "short",
-          timeZone: selected.timezone,
-        }).format(new Date(selected.nextRunAt))
-      : null;
-    return showCard(
-      chat,
-      {
-        text: [
-          selected.name,
-          compact(selected.prompt, 1800),
-          !selected.active
-            ? t("已暂停", "Paused")
-            : next
-              ? `${t("下次运行", "Next run")} · ${next} (${selected.timezone})`
-              : null,
-        ]
-          .filter(Boolean)
-          .join("\n\n"),
-        rows: [
-          ...(selected.editable === false
-            ? []
-            : [
-                [
-                  button(t("立即运行", "Run now"), "run", { id: selected.id }, "primary"),
-                  button(
-                    selected.active ? t("暂停", "Pause") : t("启用", "Enable"),
-                    "toggleRoutine",
-                    { id: selected.id, value: String(!selected.active) },
-                  ),
-                ],
-              ]),
-          openButton(chat, t("编辑及历史", "Edit and history"), `routine:${selected.id}`),
-          back(chat, "tasks"),
-        ],
-      },
-      edit,
-    );
-  }
-  const buttons = list
-    .sort(
-      (a, b) =>
-        Number(b.active) - Number(a.active) ||
-        (a.nextRunAt ?? "z").localeCompare(b.nextRunAt ?? "z"),
-    )
-    .map((r) => [button((r.active ? "" : "Ⅱ  ") + r.name, "routine", { id: r.id })]);
-  return showCard(
-    chat,
-    {
-      text: buttons.length ? t("定时任务", "Routines") : t("还没有定时任务。", "No routines yet."),
-      rows: [
-        ...pageOf(chat, action, buttons),
-        openButton(chat, t("管理定时任务", "Manage routines"), "routines"),
         back(chat),
       ],
     },

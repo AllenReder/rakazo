@@ -16,7 +16,12 @@ function isRtl() {
 
 /** The phone sidebar drawer, opened by its button or a swipe in from the leading edge. */
 export function useMobileSidebar() {
-  const [mobileSidebarOpen, setOpen] = useState(false);
+  const [mobileSidebarOpen, setOpen] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get("view") === "inbox" &&
+      !isDesktop(),
+  );
   const restoreFocus = useRef(false);
   useLayoutEffect(() => {
     if (!mobileSidebarOpen && restoreFocus.current) {

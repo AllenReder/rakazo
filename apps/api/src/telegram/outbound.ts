@@ -10,6 +10,7 @@ import { IsolationError } from "@rakazo/db";
 import { bestEffort, getLogger } from "@rakazo/logging";
 import { button, deliverCard, openButton, receipt, remember } from "./cards.js";
 import type { Route } from "./connections.js";
+import { deliveryFor } from "./delivery.js";
 import { pauseGroup, senderFor } from "./groups.js";
 import { LiveProgress, settleProgress } from "./progress.js";
 import { messageAt, renderMessage } from "./render.js";
@@ -152,14 +153,17 @@ export async function follow(receiver: Receiver, route: Route) {
   let failures = 0;
   while (!signal.aborted) {
     const live = new Map<string, LiveProgress>();
+    let retryAfter: number | undefined;
     try {
       const chat = await openChat(receiver, route);
+      const destination = deliveryFor(chat);
       const stream = await chat.rpc.threads.subscribe({ ...chat.target, cursor }, { signal });
       for await (const event of stream) {
         if (signal.aborted) return;
         if (event.type === "heartbeat" || event.seq <= cursor) continue;
         try {
-          await present(chat, event, live);
+          const recipient = await destination(event);
+          if (recipient) await present(recipient, event, live);
         } catch (error) {
           if (
             !(
@@ -193,6 +197,7 @@ export async function follow(receiver: Receiver, route: Route) {
           await bestEffort("mark changed Telegram thread", issue(receiver, "moved"));
         return;
       }
+      if (error instanceof TelegramRequestError) retryAfter = error.retryAfter;
       if (error instanceof TelegramRequestError && error.kind === "blocked") {
         if (route.groupId) await bestEffort("suspend Telegram group", pauseGroup(receiver, route));
         else await bestEffort("mark Telegram bot blocked", issue(receiver, "blocked"));
@@ -209,6 +214,9 @@ export async function follow(receiver: Receiver, route: Route) {
     } finally {
       await Promise.all([...live.values()].map((p) => p.finish()));
     }
-    await abortableDelay(streamOpenRetryMs(undefined, failures++), signal);
+    await abortableDelay(
+      retryAfter ? retryAfter * 1000 : streamOpenRetryMs(undefined, failures++),
+      signal,
+    );
   }
 }

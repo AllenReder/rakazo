@@ -4,16 +4,28 @@ const routeId = /^[A-Za-z0-9_-]{1,128}$/;
 export function telegramDestination(botId: string, intent: string | null) {
   const base = `/app/${encodeURIComponent(botId)}`;
   const [view, id, ...extra] = (intent ?? "").split(":");
-  if (id !== undefined && (!routeId.test(id) || extra.length)) return base;
+  if (id !== undefined && !routeId.test(id)) return base;
+  if (view === "group" && id) {
+    const group = `/app/g/${id}`;
+    const [kind, item] = extra;
+    if (!extra.length) return group;
+    if (extra.length !== 2 || !item || !routeId.test(item)) return base;
+    if (kind === "message") return `${group}?m=${item}`;
+    if (kind === "page") return `${group}?page=${item}`;
+    return base;
+  }
+  if (extra.length) return base;
   switch (view) {
-    case "group":
-      return id ? `/app/g/${id}` : base;
     case "message":
       return id ? `${base}?m=${id}` : base;
     case "routine":
       return id ? `${base}?routine=${id}` : base;
     case "page":
       return id ? `${base}?page=${id}` : base;
+    case "artifact":
+      return id ? `/app/artifacts/${id}` : base;
+    case "collections":
+      return "/app/collections";
     case "files":
       return "/app/artifacts";
     case "models":
@@ -27,6 +39,7 @@ export function telegramDestination(botId: string, intent: string | null) {
     case "skills":
     case "integrations":
       return `${base}?${view}`;
+    case "inbox":
     case "computer":
     case "bot":
     case "routines":

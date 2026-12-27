@@ -12,6 +12,8 @@ import { compact } from "./session.js";
 const actionSchema = z.object({
   command: z.enum([
     "home",
+    "app",
+    "bots",
     "status",
     "tasks",
     "files",
@@ -24,6 +26,8 @@ const actionSchema = z.object({
     "run",
     "routine",
     "toggleRoutine",
+    "stopRoutine",
+    "taskHistory",
     "stop",
     "retry",
     "voice",
@@ -54,6 +58,8 @@ const actionSchema = z.object({
     "computer",
     "search",
     "question",
+    "correct",
+    "skipEdit",
   ]),
   id: z.string().optional(),
   value: z.string().optional(),
@@ -61,12 +67,16 @@ const actionSchema = z.object({
   selected: z.array(z.string()).optional(),
   page: z.number().int().nonnegative().optional(),
 });
-const buttonPayload = z.object({ routeId: z.string(), actions: z.array(actionSchema) });
+const buttonPayload = z.object({
+  routeId: z.string(),
+  actions: z.array(actionSchema),
+  links: z.array(z.string()).default([]),
+});
 export type Action = z.infer<typeof actionSchema>;
 export type Command = Action["command"];
-const groupConfirmation = (a: Action) =>
-  ["confirmBind", "createGroup", "confirmUnbind"].includes(a.command);
-export type Button = TelegramButton & { action?: Action };
+const isOneTimeAction = (a: Action) =>
+  ["confirmBind", "createGroup", "confirmUnbind", "correct", "skipEdit"].includes(a.command);
+export type Button = TelegramButton & { action?: Action; privateTarget?: string };
 export type Card = {
   text: string;
   rows?: Button[][];
@@ -90,8 +100,14 @@ export function openButton(chat: Chat, title: string, destination = "chat"): But
   if (!url) return [];
   if (chat.route.groupId) {
     // In groups inline web_app buttons are unavailable. Jump through the paired private bot.
-    const payload = Buffer.from(`group:${chat.route.id}`).toString("base64url");
-    return [{ text: title, url: `https://t.me/${chat.client.username}?start=${payload}` }];
+    const group = `group:${chat.route.groupId}`;
+    const privateTarget =
+      destination === "chat"
+        ? group
+        : destination.startsWith("message:") || destination.startsWith("page:")
+          ? `${group}:${destination}`
+          : destination;
+    return [{ text: title, privateTarget }];
   }
   return [{ text: title, web_app: { url } }];
 }
@@ -103,12 +119,13 @@ export async function keyboard(
   rows: Button[][],
 ): Promise<TelegramKeyboard> {
   const actions = rows.flat().flatMap((b) => (b.action ? [b.action] : []));
-  const payload = { routeId, actions };
-  const shortLived = actions.some(groupConfirmation);
+  const links = rows.flat().flatMap((b) => (b.privateTarget ? [b.privateTarget] : []));
+  const payload = { routeId, actions, links };
+  const shortLived = actions.some(isOneTimeAction);
   const id = digest(
     shortLived ? randomUUID() : JSON.stringify([receiver.client.id, chatId, payload]),
   ).slice(0, 26);
-  if (actions.length) {
+  if (actions.length || links.length) {
     const expiresAt = new Date(Date.now() + (shortLived ? 5 * 60_000 : 7 * 86400_000));
     await receiver.deps.prisma.telegramAction.upsert({
       where: { id },
@@ -123,18 +140,23 @@ export async function keyboard(
     });
   }
   let i = 0;
+  let j = 0;
   return rows
     .filter((r) => r.length)
     .map((row) =>
-      row.map(({ action, ...b }) => (action ? { ...b, callback_data: `r.${id}.${i++}` } : b)),
+      row.map(({ action, privateTarget, ...b }) =>
+        privateTarget
+          ? { ...b, url: `https://t.me/${receiver.client.username}?start=rk_${id}_${j++}` }
+          : action
+            ? { ...b, callback_data: `r.${id}.${i++}` }
+            : b,
+      ),
     );
 }
 
-export async function readAction(receiver: Receiver, chatId: string, data: string | undefined) {
-  const match = /^r\.([A-Za-z0-9_-]{26})\.(\d{1,3})$/.exec(data ?? "");
-  if (!match) return null;
+async function readKeyboard(receiver: Receiver, id: string, chatId?: string) {
   const row = await receiver.deps.prisma.telegramAction.findUnique({
-    where: { id: match[1]!, chatId, clientId: receiver.client.id, expiresAt: { gt: new Date() } },
+    where: { id, chatId, clientId: receiver.client.id, expiresAt: { gt: new Date() } },
   });
   if (!row) return null;
   const payload = readJsonColumn(
@@ -143,9 +165,36 @@ export async function readAction(receiver: Receiver, chatId: string, data: strin
     { table: "telegram_actions", column: "payload", id: row.id },
     "reject",
   );
+  return { payload, row };
+}
+
+export async function groupJump(chat: Chat, value: string) {
+  const match = /^rk_([A-Za-z0-9_-]{26})_(\d{1,3})$/.exec(value);
+  if (!match || chat.route.groupId) return null;
+  const data = await readKeyboard(chat.receiver, match[1]!);
+  const target = data?.payload.links[Number(match[2])];
+  if (!data || !target) return null;
+  const route = await chat.deps.prisma.telegramRoute.findFirst({
+    where: {
+      id: data.payload.routeId,
+      chatId: data.row.chatId,
+      clientIds: { has: chat.client.id },
+      paused: false,
+      groupId: { not: null },
+    },
+  });
+  return route ? { target, route } : null;
+}
+
+export async function readAction(receiver: Receiver, chatId: string, data: string | undefined) {
+  const match = /^r\.([A-Za-z0-9_-]{26})\.(\d{1,3})$/.exec(data ?? "");
+  if (!match) return null;
+  const current = await readKeyboard(receiver, match[1]!, chatId);
+  if (!current) return null;
+  const { payload, row } = current;
   const action = payload.actions[Number(match[2])];
   if (!action) return null;
-  if (groupConfirmation(action)) {
+  if (isOneTimeAction(action)) {
     const consumed = await receiver.deps.prisma.telegramAction.deleteMany({
       where: { id: row.id, clientId: receiver.client.id, expiresAt: { gt: new Date() } },
     });
@@ -177,7 +226,7 @@ export async function showCard(chat: Chat, card: Card, edit?: number): Promise<n
     return (
       await api.call("sendMessage", {
         ...value,
-        disable_notification: card.silent || client.muted,
+        disable_notification: card.silent || client.muted || chat.quiet,
         protect_content: card.protect ?? false,
         ...(card.replyTo
           ? { reply_parameters: { message_id: card.replyTo, allow_sending_without_reply: true } }
@@ -231,6 +280,7 @@ export async function linkedMessage(chat: Chat, telegramId: number) {
     (
       await chat.deps.prisma.telegramReceipt.findFirst({
         where: { routeId: chat.route.id, telegramId, messageId: { not: null } },
+        orderBy: { createdAt: "desc" },
         select: { messageId: true },
       })
     )?.messageId ?? undefined

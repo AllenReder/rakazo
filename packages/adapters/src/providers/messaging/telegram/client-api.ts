@@ -1,15 +1,54 @@
 import type {
   TelegramChat,
-  TelegramMessage,
   TelegramUpdate,
   TelegramUser,
+  TelegramMessage as WireMessage,
 } from "@chat-adapter/telegram";
+import { applyTelegramEntities } from "@chat-adapter/telegram";
 import { abortableDelay, deadlineSignal, readResponseWithin } from "@rakazo/core";
 import { splitMarkdown } from "../../../messaging/markdown-split.js";
 import { telegramPayloads } from "./telegram-messaging.js";
 
-export type { TelegramChat, TelegramMessage, TelegramUser };
+export type { TelegramChat, TelegramUser };
+export type TelegramMessage = WireMessage & { quote?: { text: string; position: number } };
+
+/** Entity positions refer to the original UTF-16 string. Formatting a nested span
+ * separately would shift the surrounding span and can cut off a link or code block. */
+export function telegramText(m: TelegramMessage) {
+  const body = m.text ?? m.caption ?? "";
+  const entities = (m.text ? m.entities : m.caption_entities) ?? [];
+  if (!entities.length) return body;
+  const selected: typeof entities = [];
+  const rank = (type: string) =>
+    type === "text_link" ? 0 : type === "code" || type === "pre" ? 1 : 2;
+  for (const entry of [...entities].sort(
+    (a, b) => rank(a.type) - rank(b.type) || a.offset - b.offset,
+  )) {
+    const { offset, length, type } = entry;
+    if (
+      offset < 0 ||
+      length <= 0 ||
+      offset + length > body.length ||
+      !["text_link", "code", "pre", "bold", "italic", "strikethrough"].includes(type)
+    )
+      continue;
+    if (
+      selected.some(
+        (other) => other.offset < offset + length && offset < other.offset + other.length,
+      )
+    )
+      continue;
+    if (type === "text_link") {
+      const link = entry.url && URL.parse(entry.url);
+      if (!link || !["http:", "https:", "mailto:"].includes(link.protocol)) continue;
+      selected.push({ ...entry, url: link.href.replaceAll("(", "%28").replaceAll(")", "%29") });
+    } else selected.push(entry);
+  }
+  return applyTelegramEntities(body, selected);
+}
 export type ClientUpdate = TelegramUpdate & {
+  message?: TelegramMessage;
+  edited_message?: TelegramMessage;
   stopped_message_generation?: {
     chat: TelegramChat;
     draft_id: number;
@@ -215,9 +254,24 @@ export class TelegramApi {
       replyTo?: number;
       document?: boolean;
       caption?: string;
+      keyboard?: TelegramKeyboard;
     } = {},
   ): Promise<TelegramMessage> {
     if (file.bytes.length > telegramUploadLimit) throw new TelegramRequestError("tooLarge");
+    if (
+      options.voice &&
+      !options.document &&
+      /^audio\/(?:x-)?wav(?:e)?(?:;|$)/i.test(file.mimeType)
+    ) {
+      const { wavVoiceNote } = await import("./voice-note.js");
+      const ogg = await wavVoiceNote(file.bytes, this.signal);
+      if (ogg)
+        return this.upload(
+          chatId,
+          { name: "reply.ogg", mimeType: "audio/ogg", bytes: ogg },
+          options,
+        );
+    }
     const method = options.document
       ? "sendDocument"
       : options.voice
@@ -237,6 +291,8 @@ export class TelegramApi {
       file.name,
     );
     if (options.silent) form.set("disable_notification", "true");
+    if (options.keyboard?.length)
+      form.set("reply_markup", JSON.stringify({ inline_keyboard: options.keyboard }));
     if (options.caption) form.set("caption", options.caption);
     if (options.replyTo)
       form.set(

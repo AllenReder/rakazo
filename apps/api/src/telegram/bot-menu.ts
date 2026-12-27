@@ -3,6 +3,7 @@ import type { Connection } from "./connections.js";
 import { label } from "./session.js";
 
 export const menu = [
+  ["menu", "打开快捷菜单", "Quick menu"],
   ["status", "查看进度或停止任务", "View progress or stop work"],
   ["model", "模型与思考强度", "Model and thinking"],
   ["tasks", "定时任务", "Routines"],
@@ -11,6 +12,7 @@ export const menu = [
   ["search", "搜索会话", "Search this chat"],
   ["stop", "停止当前任务", "Stop the current task"],
   ["retry", "重试失败的回复", "Retry a failed reply"],
+  ["app", "收件箱、工具与应用", "Inbox, tools and apps"],
   ["settings", "通知、语音和群聊", "Notifications, voice and groups"],
   ["help", "使用帮助", "Help"],
 ] as const;
