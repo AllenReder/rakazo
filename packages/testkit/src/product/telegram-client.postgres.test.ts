@@ -746,9 +746,14 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("personal Telegram client", () => 
         ).toBe(false);
         return ask!;
       }, wait);
+    const closedText = (messageId: number) =>
+      telegram.requests.findLast(
+        (r) => r.method === "editMessageText" && r.message_id === messageId,
+      )?.text;
     const asked = await waitForPrompt("tappable choices");
     press(asked.telegramPrompt, 1);
     expect((await handled(asked)).answer).toMatch(/Seoul|choice-2/);
+    expect(closedText(asked.telegramPrompt.message_id)).toContain("Seoul");
     const otherSide = await waitForPrompt("pick from these cities");
     await rpc("threads/answer", {
       botId,
@@ -759,6 +764,30 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("personal Telegram client", () => 
     });
     press(otherSide.telegramPrompt, 2);
     expect((await handled(otherSide)).answer).toMatch(/Berlin|choice-1/);
+    expect(closedText(otherSide.telegramPrompt.message_id)).toContain("Berlin");
+    const custom = await waitForPrompt("tappable choices");
+    const options = custom.telegramPrompt
+      .reply_markup!.inline_keyboard.flat()
+      .filter((k) => k.callback_data);
+    press(
+      custom.telegramPrompt,
+      options.findIndex((k) => k.text === "Other answer"),
+    );
+    const prompt = await vi.waitFor(() => {
+      const request = telegram.requests.findLast((r) => r.reply_markup?.force_reply);
+      expect(request).toBeDefined();
+      return request!;
+    }, wait);
+    const reply = { ...dm("Kyoto", id++), reply_to_message: dm("reply", prompt.message_id) };
+    telegram.add({ message: reply });
+    telegram.add({ message: reply });
+    expect((await handled(custom)).answer).toBe("Kyoto");
+    expect(closedText(custom.telegramPrompt.message_id)).not.toContain("Kyoto");
+    expect(
+      (await thread()).messages.some(
+        (m) => m.role === "user" && m.blocks.some((b) => b.kind === "text" && b.text === "Kyoto"),
+      ),
+    ).toBe(false);
     const free = await waitForPrompt("ask me which city");
     telegram.add({
       message: {

@@ -5,8 +5,15 @@ import {
   telegramParts,
 } from "@rakazo/adapters/telegram-client";
 import type { MessageBlock, ThreadMessage } from "@rakazo/contracts";
-import { NO_RESPONSE } from "@rakazo/contracts";
-import { callIsRinging, isApprovalAskBlock, isSecretAskBlock, speakable } from "@rakazo/core";
+import { AGENT_IMPORT_ASK_ACTION_ID, NO_RESPONSE } from "@rakazo/contracts";
+import {
+  callIsRinging,
+  isApprovalAskBlock,
+  isQuestionAskBlock,
+  isSecretAskBlock,
+  resolveAskChoice,
+  speakable,
+} from "@rakazo/core";
 import { bestEffort } from "@rakazo/logging";
 import type { Button, Card } from "./cards.js";
 import { button, deliverCard, openButton, receipt, remember } from "./cards.js";
@@ -51,18 +58,28 @@ export function askCard(
     : route.groupId && approval
       ? t("私下确认", "Private approval")
       : ask.text;
+  const options = ask.actions?.filter((a) => a.id !== AGENT_IMPORT_ASK_ACTION_ID) ?? [];
   if (ask.status === "answered" || ask.expired || ask.dismissed) {
-    const choice = ask.actions?.find((a) => a.id === ask.answer);
+    const choice = resolveAskChoice(ask.answer ?? "", options);
+    // Echo only labels the card already offered. Never duplicate typed answers or secure input.
+    const picked = isQuestionAskBlock(ask)
+      ? ask.selectedIds
+        ? options
+            .filter((a) => ask.selectedIds?.includes(a.id))
+            .map((a) => a.label)
+            .join(t("、", ", "))
+        : choice?.label
+      : undefined;
     const status = ask.expired
       ? t("已过期", "Expired")
       : ask.dismissed
         ? t("已取消", "Dismissed")
-        : choice?.id === "deny"
+        : approval && choice?.id === "deny"
           ? t("已拒绝", "Declined")
-          : choice?.id === "allow"
+          : approval && choice?.id === "allow"
             ? t("已允许", "Approved")
-            : t("已处理", "Answered");
-    return { text: `${heading}\n\n✓ ${status}`, silent: true };
+            : picked || t("已处理", "Answered");
+    return { text: `${compact(heading, 3500)}\n\n✓ ${compact(status, 500)}`, silent: true };
   }
   if (secret || (route.groupId && approval) || ask.instructionUpdate) {
     return {
@@ -119,7 +136,7 @@ export function askCard(
       ],
     };
   }
-  const rows = (ask.actions ?? [])
+  const rows = options
     .slice(0, 12)
     .map((a) => [
       button(
@@ -132,9 +149,19 @@ export function askCard(
     rows.push([
       button(t("提交选择", "Submit selection"), "submit", { id, run, selected }, "primary"),
     ]);
-  if (!rows.length || ask.input === "text")
-    rows.push([button(t("回复", "Reply"), "question", { id, run })]);
-  if ((ask.actions?.length ?? 0) > 12 || body.length > 4000) rows.push(full());
+  rows.push([
+    button(
+      options.length
+        ? ask.multiple && selected.length
+          ? t("补充文字", "Add text")
+          : t("其他回答", "Other answer")
+        : t("回复", "Reply"),
+      "question",
+      { id, run },
+    ),
+  ]);
+  if ((ask.actions?.length ?? 0) !== options.length || options.length > 12 || body.length > 4000)
+    rows.push(full());
   return { text: compact(body, 4000), rows };
 }
 
@@ -182,11 +209,12 @@ export function messageSummary(message: ThreadMessage) {
   );
 }
 
-export function requestCard(chat: Chat, message: ThreadMessage): Card | null {
+export function requestCard(chat: Chat, message: ThreadMessage, selected?: string[]): Card | null {
   if (message.blocks.some((b) => b.kind === "delivery")) return null;
   const block =
     message.blocks.find((b) => b.kind === "ask" || b.kind === "tool_question") ??
     message.blocks.find((b) => b.kind === "computer");
+  if (block?.kind === "ask" && selected) return askCard(chat, message, block, selected);
   return block ? blockCard(chat, message, block) : null;
 }
 

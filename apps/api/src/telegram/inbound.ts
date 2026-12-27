@@ -216,7 +216,10 @@ async function incomingMessage(chat: Chat, messages: TelegramMessage[], confirme
     const emoji = !message.quote && asReaction(replyText);
     if (emoji) return reactTo(chat, reply, emoji, nonce, message.message_id);
     await remember(chat, `in:${nonce}`, message.message_id);
-    if (await replyToQuestion(chat, reply, replyText, nonce)) return;
+    if (await replyToQuestion(chat, reply, replyText)) {
+      await remember(chat, `in:${nonce}`, message.message_id, reply);
+      return;
+    }
   }
   if (files.length)
     void bestEffort(

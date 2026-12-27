@@ -1,6 +1,7 @@
 import { stopThreadRuns } from "@rakazo/adapters";
 import {
   answerableAskMessageIds,
+  askSelection,
   isApprovalAskBlock,
   isSecretAskBlock,
   ringingCall,
@@ -30,6 +31,7 @@ import {
   visibleWork,
 } from "./menus.js";
 import { draftId, formatSteps } from "./progress.js";
+import { saveOptions, selectedOptions } from "./question-selection.js";
 import { asReaction, pickReaction, reactTo } from "./reactions.js";
 import { approvalVersion, askCard, messageAt, requestCard, visibleText } from "./render.js";
 import { routines, routineVersion } from "./routines.js";
@@ -60,7 +62,7 @@ export async function stopRun(chat: Chat, id?: string, draft?: number) {
   });
 }
 
-async function answer(chat: Chat, action: Action, nonce: string, edit?: number) {
+async function answer(chat: Chat, action: Action, edit?: number) {
   const { rpc, route, actor, target, t } = chat;
   const snapshot = await rpc.threads.get(target);
   const current = snapshot.messages.find((m) => m.id === action.id);
@@ -92,7 +94,6 @@ async function answer(chat: Chat, action: Action, nonce: string, edit?: number) 
     messageId: current.id,
     runId: current.runId,
     expectedThreadId: route.threadId,
-    clientNonce: nonce,
   };
   if (msg.approvalEffectId || action.version) {
     if (!msg.approvalEffectId || !action.version || action.version !== approvalVersion(msg))
@@ -117,30 +118,43 @@ async function answer(chat: Chat, action: Action, nonce: string, edit?: number) 
     });
   } else if (isSecretAskBlock(msg)) {
     if (action.command !== "decline") throw new IsolationError();
-    await rpc.threads.answer({ ...args, clientNonce: undefined, dismiss: true, answer: "" });
+    await rpc.threads.answer({ ...args, dismiss: true, answer: "" });
   } else if (action.command === "question") {
     await guardGroup(chat);
     const prompt = await chat.api.call("sendMessage", {
       chat_id: route.chatId,
-      text: msg.text,
+      text: compact(msg.text, 4096),
       reply_markup: {
         force_reply: true,
-        selective: true,
         input_field_placeholder: t("输入回答", "Your answer"),
       },
     });
     await remember(chat, `prompt:${prompt.message_id}`, prompt.message_id, current.id);
   } else if (action.command === "toggle" && msg.multiple) {
-    const selection = toggleAskChoice(action.selected ?? [], action.value ?? "");
+    const option = action.value;
+    if (!option || !msg.actions?.some((a) => a.id === option)) throw new IsolationError();
+    const currentIds = await selectedOptions(chat, current.id);
+    const add = !action.selected?.includes(option);
+    const selection =
+      add === currentIds.includes(option) ? currentIds : toggleAskChoice(currentIds, option);
     if (selection.length > 4)
       return showCard(chat, {
         text: t("最多选 4 项。", "Choose up to four options."),
         silent: true,
       });
+    await saveOptions(chat, current.id, selection);
     await showCard(chat, askCard(chat, current, msg, selection), edit);
   } else {
-    const value =
-      action.command === "submit" ? { selectedIds: action.selected ?? [] } : action.value;
+    const selection = msg.multiple ? await selectedOptions(chat, current.id) : [];
+    if (
+      action.command === "submit" &&
+      (selection.length !== action.selected?.length ||
+        selection.some((id) => !action.selected?.includes(id)))
+    )
+      return showCard(chat, askCard(chat, current, msg, selection), edit);
+    const value = msg.multiple
+      ? askSelection(selection, action.command === "submit" ? undefined : action.value)
+      : action.value;
     if (!value) throw new IsolationError();
     await rpc.threads.answer({ ...args, answer: value });
   }
@@ -206,14 +220,14 @@ export async function protectInput(chat: Chat, reply?: string) {
 }
 
 /** Ordinary quoted questions use the same answer endpoint as the web client. */
-export async function replyToQuestion(chat: Chat, id: string, text: string, nonce: string) {
+export async function replyToQuestion(chat: Chat, id: string, text: string) {
   const message = await messageAt(chat, id);
   const ask = message?.blocks.find((b) => b.kind === "ask");
   if (!message || !ask) return false;
   if (isSecretAskBlock(ask) || ask.approvalEffectId || ask.instructionUpdate)
     throw new IsolationError();
   if (ask.status === "answered") return false;
-  await answer(chat, { command: "answer", id, run: message.runId, value: text }, nonce);
+  await answer(chat, { command: "answer", id, run: message.runId, value: text });
   return true;
 }
 
@@ -236,7 +250,7 @@ export async function perform(chat: Chat, action: Action, nonce: string, edit?: 
     return rpc.onboarding.choose({ botId: client.botId, optionId: value });
   }
   if (["answer", "toggle", "question", "submit", "decline"].includes(command))
-    return answer(chat, action, nonce, edit);
+    return answer(chat, action, edit);
   if (command === "stop") return stopRun(chat, action.run);
   if (command === "retry") {
     const { runs } = await visibleWork(chat);
@@ -253,7 +267,10 @@ export async function perform(chat: Chat, action: Action, nonce: string, edit?: 
     if (route.groupId || !id || !action.run) throw new IsolationError();
     const { pending } = await visibleWork(chat);
     const message = pending.find((m) => m.id === id && m.runId === action.run);
-    const card = message && requestCard(chat, message);
+    const selected = message?.blocks.some((b) => b.kind === "ask" && b.multiple)
+      ? await selectedOptions(chat, message.id)
+      : undefined;
+    const card = message && requestCard(chat, message, selected);
     if (!card)
       return show({ text: t("请求已处理或过期。", "Already handled or expired."), silent: true });
     const sent = await showCard(chat, { ...card, silent: true });

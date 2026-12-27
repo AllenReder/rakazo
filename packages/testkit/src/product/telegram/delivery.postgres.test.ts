@@ -674,6 +674,91 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("Telegram delivery", () => {
     expect((await refresh())?.issue).toBeNull();
   });
 
+  it("keeps quick taps on a multi-select question together and commits the selected labels once", async () => {
+    const { telegram, app, botId } = fixture;
+    const job = await rpc("threads/send", {
+      botId,
+      text: "tappable choices",
+      clientNonce: "multi-from-web",
+    });
+    const state = async () =>
+      (await rpc("threads/get", { botId })).messages.find(
+        (m) => m.runId === job.runId && m.blocks.some((b) => b.kind === "ask"),
+      );
+    const original = await vi.waitFor(async () => {
+      const m = await state();
+      expect(m).toBeDefined();
+      return m!;
+    }, wait);
+    await asSystem(app.prisma).message.update({
+      where: { id: original.id },
+      data: {
+        blocks: original.blocks.map((b) => (b.kind === "ask" ? { ...b, multiple: true } : b)),
+      },
+    });
+    const card = () =>
+      telegram.requests.findLast((r) =>
+        r.reply_markup?.inline_keyboard?.flat().some((k) => k.text.includes("Berlin")),
+      );
+    let clicks = 0;
+    const press = (prompt: (typeof telegram.requests)[number], label: string) => {
+      const key = prompt.reply_markup!.inline_keyboard.flat().find((k) => k.text.includes(label));
+      expect(key?.callback_data).toBeTruthy();
+      telegram.add({
+        callback_query: {
+          id: `multi-${++clicks}`,
+          from: user(owner),
+          data: key!.callback_data,
+          message: dm("review", prompt.message_id),
+        },
+      });
+    };
+    const review = async () => {
+      telegram.add({ message: dm("/status", 905 + clicks) });
+      await received();
+      press(
+        telegram.requests.findLast((r) =>
+          r.reply_markup?.inline_keyboard?.flat().some((k) => k.text.includes("Review")),
+        )!,
+        "Review",
+      );
+      await received();
+      return card()!;
+    };
+    const initial = await review();
+    press(initial, "Berlin");
+    press(initial, "Seoul");
+    await received();
+    const selection = card()!;
+    const checked = selection
+      .reply_markup!.inline_keyboard.flat()
+      .filter((k) => k.text.startsWith("✓"));
+    expect(checked.map((b) => b.text)).toEqual(["✓ Berlin", "✓ Seoul"]);
+    press(selection, "Toronto");
+    press(selection, "Submit");
+    await received();
+    expect((await state())?.blocks.find((b) => b.kind === "ask")?.status).toBe("pending");
+    const reopened = await review();
+    expect(reopened.reply_markup!.inline_keyboard.flat().some((k) => k.text === "✓ Toronto")).toBe(
+      true,
+    );
+    press(reopened, "Toronto");
+    await received();
+    press(card()!, "Submit");
+    await received();
+    await vi.waitFor(async () => {
+      const ask = (await state())?.blocks.find((b) => b.kind === "ask");
+      expect(ask?.selectedIds).toEqual(["choice-1", "choice-2"]);
+      const updated = telegram.requests.findLast(
+        (r) => r.method === "editMessageText" && r.message_id === initial.message_id,
+      );
+      expect(updated?.text).toContain("Berlin");
+      expect(updated?.text).toContain("Seoul");
+      expect(updated?.text).not.toContain("choice-");
+      expect(updated?.reply_markup?.inline_keyboard).toEqual([]);
+    }, wait);
+  });
+
   it("applies notification preferences to the existing receiver without taking out a new lease or re-registering its menu", async () => {
     const { telegram, botId } = fixture;
     const menuChanges = () =>
