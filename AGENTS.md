@@ -45,3 +45,16 @@ Rules a check cannot hold. `pnpm checks`, `pnpm lint`, typecheck and the PR meta
 - After opening a PR, follow `.agents/skills/pr-watch/SKILL.md` until CI and review bots finish. Before fixing a bot finding, decide whether the code belongs; refute wrong findings with evidence instead of adding guards, and fix real ones in one push.
 - When reviewing a PR, judge it against this file and recommend removing code that does not belong.
 - New convention that can be checked mechanically: add a check under `scripts/checks/` (see its README) instead of prose here.
+
+## The `personal` branch
+
+This section exists only on `personal`. Pull request branches start from `upstream/main`, so it stays out of upstream.
+
+- `personal` is the fork owner's self-hosted edition: an upstream release, the owner's open upstream pull requests, and the native Telegram client. It runs on the owner's live server and Mac, so treat its head as production.
+- It is long-lived and shared. Merge into it and push normally, keeping published history intact.
+- Merge upstream releases rather than `main`: every week or two, or sooner for a security fix or a wanted feature.
+- A fix to a feature with an open pull request goes on that pull request's branch, then merges here. Telegram work, and code that joins two open pull requests, is committed here directly. The pull request rules above apply to upstream pull requests.
+- Prefer new files and small hooks into upstream code, so later merges stay cheap. Once upstream merges a feature, its version replaces ours.
+- A migration that has run on the live server is frozen: keep its folder name and SQL, and correct it with a new migration.
+- Name builds with tags such as `personal-v0.47.0-1`. A tag starting with `v` would run the fork's release workflows. Keep the version in `apps/desktop/package.json` equal to upstream's, because a suffix sorts below the plain release.
+- Switching the live server and replacing the installed Mac app each need the owner's approval at that time. Use the `personal-update` skill to update, deploy, roll back or tag.
