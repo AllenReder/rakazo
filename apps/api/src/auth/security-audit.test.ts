@@ -28,6 +28,17 @@ describe("procedureSecurityEvent", () => {
     });
   });
 
+  it("audits the desktop import without the grant or account identity", () => {
+    const event = procedureSecurityEvent(
+      ["models", "finishDesktopSignIn"],
+      {
+        grant: { clientId: "client", idToken: "fixture-id", access: "access", refresh: "refresh" },
+      },
+      actor,
+    );
+    expect(event?.metadata).toEqual({ procedure: "models.finishDesktopSignIn", kind: "model" });
+  });
+
   it("records an MCP server added by connecting it, with the bot it is for", () => {
     const event = procedureSecurityEvent(
       ["mcp", "servers", "connect"],

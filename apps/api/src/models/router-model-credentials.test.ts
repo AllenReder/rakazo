@@ -15,6 +15,7 @@ import {
   mainRole,
   withModelRoles,
 } from "../router-test-support.js";
+import { persistModelCredential } from "./model-credentials.js";
 
 describe("model credential persistence", () => {
   const actor = {
@@ -351,6 +352,67 @@ describe("model credential persistence", () => {
     await expect(response.json()).resolves.toMatchObject({
       json: { id: existing.id, provider: "azure" },
     });
+  });
+
+  it("repairs the main model when a renewed ChatGPT plan no longer offers it", async () => {
+    const { deps, upsert } = persistDeps();
+    const existing = {
+      id: "plan",
+      provider: "chatgpt-plan",
+      userId: actor.userId,
+      secretId: "old",
+      label: "Plan",
+    };
+    const primary = {
+      ...mainRole(actor, existing.provider, "gpt-6.3-astra"),
+      credentialId: existing.id,
+    };
+    const tx = withModelRoles(
+      {
+        userModelCredential: {
+          findFirst: async () => existing,
+          update: async () => ({ ...existing, secretId: "new" }),
+          count: async () => 0,
+        },
+        userVoiceCredential: { count: async () => 0 },
+        userModelPreference: deps.prisma.userModelPreference,
+        secret: { create: async () => ({ id: "new" }), deleteMany: async () => ({ count: 1 }) },
+      },
+      [primary],
+    );
+    Object.assign(deps.prisma, {
+      $transaction: async (fn: (client: typeof tx) => unknown) => fn(tx),
+    });
+    const modelId = "gpt-6-luna";
+    const result = await persistModelCredential(
+      deps,
+      actor,
+      {
+        provider: existing.provider,
+        credentialId: existing.id,
+        modelId,
+        makeDefault: false,
+        plaintext: adapters.serializeModelSecret({
+          kind: "oauth",
+          credential: {
+            type: "oauth",
+            access: "access",
+            refresh: "refresh",
+            expires: Date.now() + 3600000,
+          },
+          plan: { subject: "person", clientId: "client", models: [{ id: modelId, label: "Luna" }] },
+        }),
+      },
+      new adapters.CodexCatalogCache(),
+    );
+    expect(result).toMatchObject({ isDefault: true, modelId });
+    const roles = tx as unknown as RouterDeps["prisma"];
+    expect(
+      await roles.userModelRoleChoice.findMany({ where: { userId: actor.userId, role: "main" } }),
+    ).toMatchObject([{ modelId, credentialId: existing.id }]);
+    expect(upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ update: expect.objectContaining({ modelId }) }),
+    );
   });
 
   it("keeps another connection as the space default when makeDefault is false", async () => {

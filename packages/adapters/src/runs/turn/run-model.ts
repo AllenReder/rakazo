@@ -75,7 +75,7 @@ import {
   validateModelAuthAvailability,
 } from "../../models/model-selection.js";
 import { connectionModelSettings } from "../../models/model-settings.js";
-import { hasMultipleAccounts } from "../../models/personal-access.js";
+import { canUseChatGptPlan } from "../../models/personal-access.js";
 import { CHATGPT_PLAN_PROVIDER } from "../../providers/model/chatgpt-plan/plan.js";
 import { codexLiveModel } from "../../runtime/pi/models/pi-codex-catalog.js";
 import { LOCAL_PROVIDER_ID } from "../../runtime/pi/models/pi-local-provider.js";
@@ -460,10 +460,7 @@ async function resolveModelKeyMaterial(
 }> {
   if (
     provider === CHATGPT_PLAN_PROVIDER &&
-    (!credential ||
-      modelCreditOfferings() ||
-      (await modelCreditBillingEnabled(deps)) ||
-      (await hasMultipleAccounts(deps.prisma)))
+    (!credential || !(await canUseChatGptPlan(deps.prisma, await modelCreditBillingEnabled(deps))))
   ) {
     throw new UnavailableModelForAuthError(
       "ChatGPT plan requires a personal connection on a single-user server.",

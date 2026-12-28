@@ -1076,6 +1076,59 @@ describe("model auth availability", () => {
 });
 
 describe("connected model credential selection", () => {
+  it("routes an unpinned model to the plan that actually offers it without moving an explicit pin", async () => {
+    const provider = "chatgpt-plan";
+    const current = { ...credential(provider, "gpt-6-luna"), updatedAt: new Date(2) };
+    const older = { ...credential(provider, "gpt-6-luna"), id: "older", secretId: "old-secret" };
+    const scope = { userId: "user-1", spaceId: "space-1" };
+    const prisma = {
+      userModelPreference: { findMany: async () => [] },
+      userModelCredential: {
+        findMany: async () => [current, older],
+        findFirst: async () => ({ ...current, userPreferences: [] }),
+      },
+      secret: {
+        findFirst: async ({ where }: { where: { id: string } }) => ({
+          id: where.id,
+          ciphertext: where.id,
+        }),
+      },
+    } as unknown as PrismaClient;
+    const store = {
+      load: async (ciphertext: string) =>
+        serializeModelSecret({
+          kind: "oauth",
+          credential: {
+            type: "oauth",
+            access: "access",
+            refresh: "refresh",
+            expires: Date.now() + 3600000,
+          },
+          plan: {
+            subject: "person",
+            clientId: "client",
+            models: (ciphertext === older.secretId
+              ? ["gpt-6-luna", "gpt-6-sol"]
+              : ["gpt-6-luna"]
+            ).map((id) => ({ id, label: id })),
+          },
+        }),
+    };
+    const selected = await findConnectedModelCredential(
+      prisma,
+      store,
+      scope,
+      provider,
+      "gpt-6-sol",
+    );
+    expect(selected?.id).toBe(older.id);
+    expect(
+      await validateConnectedModelChoice(prisma, store, scope, provider, "gpt-6-sol", {
+        credentialId: current.id,
+      }),
+    ).toBeTruthy();
+  });
+
   it("routes legacy pins and new choices to enabled connections without storing choices", async () => {
     const selected = credential("openai-compatible", "X");
     const alternate = { ...selected, id: "alternate", secretId: "secret-alternate" };

@@ -1,8 +1,9 @@
 import { canonicalPiProviderId, usableModelId } from "@rakazo/contracts";
+import { modelProviderDefinition } from "../../../models/model-provider-registry.js";
 import { parseModelSecret } from "../../../models/model-secret.js";
 import { CHATGPT_PLAN_PROVIDER } from "../../../providers/model/chatgpt-plan/plan.js";
 import type { PiCatalogAuth, PiCatalogEntry } from "./pi-models.js";
-import { listPiCatalog } from "./pi-models.js";
+import { listPiCatalog, offeredCatalog } from "./pi-models.js";
 import { CHATGPT_OAUTH_PROVIDER } from "./pi-oauth.js";
 
 /** Codex models that ChatGPT Plus/Pro sign-in cannot call. API-key auth still can. */
@@ -93,4 +94,35 @@ export function modelAuthIsRestricted(provider: string, modelId: string): boolea
   return (["oauth", "api_key", "openai_compatible", "disconnected"] as const).some(
     (kind) => !catalogModelAvailableForAuth(provider, modelId, kind, entry.auth),
   );
+}
+
+export function defaultCatalogModelId(
+  provider: string,
+  credentialPlaintext?: string,
+): string | null {
+  const authKind = credentialPlaintext
+    ? modelCredentialAuthKindFromPlaintext(credentialPlaintext)
+    : "disconnected";
+  const authByProvider: Partial<Record<string, ModelCredentialAuthKind>> =
+    authKind === "disconnected" ? {} : { [provider]: authKind };
+  const entries = offeredCatalog(listAvailablePiCatalog(authByProvider)).filter(
+    (item) => item.provider === canonicalPiProviderId(provider),
+  );
+  return usableModelId((entries.find((item) => item.recommended) ?? entries[0])?.id);
+}
+
+/**
+ * The model and effort a new subscription sign-in saves. Connect forms preselect the key
+ * default, so that untouched choice becomes the plan's default; another picked model stays.
+ */
+export function subscriptionSignInChoice(
+  provider: string,
+  modelId: string | undefined,
+  thinkingLevel: string | null | undefined,
+): { modelId: string | undefined; thinkingLevel: string | null | undefined } {
+  const definition = modelProviderDefinition(canonicalPiProviderId(provider));
+  const preset = definition?.subscriptionModel;
+  const untouched = !modelId || modelId === definition?.recommendedModel || modelId === preset?.id;
+  if (!preset || !untouched) return { modelId, thinkingLevel };
+  return { modelId: preset.id, thinkingLevel: thinkingLevel || preset.thinkingLevel };
 }

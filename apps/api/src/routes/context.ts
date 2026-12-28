@@ -234,13 +234,7 @@ export function createRouterContext(deps: RouterDeps) {
           reads,
         })
       : [];
-    const available = availablePlanModels(
-      listAvailablePiCatalog(auth.byProvider, auth.byModel),
-      auth.plans,
-    ).filter(
-      (entry) =>
-        !entry.desktopSignIn || (!deps.billing?.modelCreditsEnabled && !modelCreditOfferings()),
-    );
+    const available = listAvailablePiCatalog(auth.byProvider, auth.byModel);
     const [live, providerLive] = await Promise.all([
       codexLiveCatalogsForSpace(deps.prisma, deps.secrets, actor, auth, codexCatalog, {
         // An expired bearer yields no catalog this round; kick the runtime's
@@ -269,9 +263,13 @@ export function createRouterContext(deps: RouterDeps) {
           })
         : [];
     const merged: ModelCatalogEntry[] = [
-      ...withLiveModelSettings(
-        auth,
-        applyProviderLiveCatalog(codexMerged, auth, providerLive, selected),
+      ...availablePlanModels(
+        withLiveModelSettings(
+          auth,
+          applyProviderLiveCatalog(codexMerged, auth, providerLive, selected),
+        ),
+        auth.plans,
+        mode === "display" && !deps.billing?.modelCreditsEnabled && !modelCreditOfferings(),
       ),
       ...personalCliEntries,
       ...(role === "approval"

@@ -69,6 +69,71 @@ describe("team chat engagement judge", () => {
     });
   });
 
+  it("checks the personal server and plan catalog before sending a team chat to the judge", async () => {
+    const credential = {
+      id: "plan",
+      secretId: "plan-secret",
+      provider: "chatgpt-plan",
+      userPreferences: [],
+    };
+    const run = vi.fn(async function* (_request: AgentRunRequest) {
+      yield { type: "done", text: '{"act":true}' };
+    });
+    let users = 1;
+    let billed = false;
+    const judge = new ModelTeamChatEngagementJudge({
+      prisma: {
+        deploymentSettings: { findUnique: async () => ({ modelCreditsEnabled: billed }) },
+        user: { count: async () => users, findUnique: async () => null },
+        userModelCredential: { findFirst: async () => credential },
+        secret: { findFirst: async () => ({ id: credential.secretId, ciphertext: "fixture" }) },
+      } as never,
+      secrets: {
+        load: async () =>
+          JSON.stringify({
+            kind: "oauth",
+            credential: {
+              type: "oauth",
+              access: "access",
+              refresh: "refresh",
+              expires: Date.now() + 3600000,
+            },
+            plan: {
+              subject: "member",
+              clientId: "client",
+              models: [{ id: "gpt-6-luna", label: "Luna" }],
+            },
+          }),
+      } as never,
+      runtime: { run } as never,
+      deploymentProvider: "openai",
+      deploymentModel: "gpt-6-luna",
+    });
+    const decide = (modelId = "gpt-6-luna") =>
+      judge.decide({
+        bot: {
+          id: "bot",
+          spaceId: "space",
+          userId: "user",
+          name: "Fixture",
+          modelProvider: credential.provider,
+          modelId,
+          modelCredentialId: credential.id,
+        },
+        channelId: "channel",
+        rules: "",
+        messages: [],
+      });
+    expect(await decide()).toEqual({ act: true });
+    expect(await decide("gpt-6.3-astra")).toEqual({ act: false });
+    users = 2;
+    expect(await decide()).toEqual({ act: false });
+    users = 1;
+    billed = true;
+    expect(await decide()).toEqual({ act: false });
+    expect(run).toHaveBeenCalledOnce();
+  });
+
   it("keeps saved project routing when deciding whether to engage", async () => {
     const prisma = {
       user: { findUnique: vi.fn(async () => null) },

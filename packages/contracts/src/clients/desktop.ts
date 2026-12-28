@@ -381,7 +381,11 @@ export interface RakazoDesktop {
   };
   update: RakazoDesktopUpdate;
   oauth: {
-    signInModel?: (intent: DesktopModelIntent) => Promise<ModelCredential | null>;
+    signInModel?: (
+      intent: DesktopModelIntent,
+    ) => Promise<
+      ModelCredential | { failure: "server" | "port" | "authorization" | "import" } | null
+    >;
     cancelModel?: () => Promise<void>;
     /**
      * Open system-browser auth. A redirect_uri must be HTTP loopback with state;

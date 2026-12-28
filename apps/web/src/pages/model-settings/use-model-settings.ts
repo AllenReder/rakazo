@@ -509,7 +509,20 @@ export function useModelSettings(onClose: () => void, scope: SettingsScope) {
           makeDefault: intent?.makeDefault ?? false,
         });
         if (!saved || attempt.signal.aborted) return;
-        if (form !== formRevisionRef.current) return void (await refresh({ keepForm: true }));
+        if (form !== formRevisionRef.current) {
+          await refresh({ keepForm: true });
+          return;
+        }
+        if ("failure" in saved) {
+          const messages = {
+            server: t`Check that the server is reachable and has only one user.`,
+            port: t`Port 1455 is busy. Finish the other sign-in and try again.`,
+            authorization: t`Sign-in did not finish in your browser. Try again.`,
+            import: t`Could not verify your plan or load its models. Sign in again.`,
+          };
+          setError(messages[saved.failure]);
+          return;
+        }
         setCredentialId(saved.id);
         await refresh({ modelId: saved.modelId });
         if (!attempt.signal.aborted && form === formRevisionRef.current)
@@ -519,10 +532,7 @@ export function useModelSettings(onClose: () => void, scope: SettingsScope) {
             credentialId: saved.id,
           });
       } catch {
-        if (!attempt.signal.aborted)
-          setError(
-            t`Could not connect your plan. Check that this is a single-user server and try again.`,
-          );
+        if (!attempt.signal.aborted) setError(t`Could not connect this provider`);
       } finally {
         if (desktopAttempt.current === attempt) {
           desktopAttempt.current = null;

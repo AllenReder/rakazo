@@ -48,6 +48,13 @@ const displaySchema = z.discriminatedUnion("kind", [
 
 export type ModelDisplay = z.infer<typeof displaySchema>;
 
+/** Model ids explicitly enabled by a connection, before considering any implicit default. */
+export function listedConnectionModelIds(secret: StoredModelSecret | ModelDisplay | undefined) {
+  if (secret?.kind === "oauth" && !secret.reconnectRequired)
+    return secret.plan?.models.map((model) => model.id) ?? [];
+  return secret?.kind === "openai_compatible" ? secret.enabledModelIds : [];
+}
+
 export function modelDisplay(
   secret: StoredModelSecret,
   ciphertext: string,

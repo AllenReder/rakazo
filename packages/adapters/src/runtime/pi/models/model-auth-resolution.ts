@@ -16,6 +16,8 @@ export const MIN_OAUTH_VALIDITY_MS = 5 * 60 * 1000;
 
 const TERMINAL_REFRESH_ERROR_MARKERS = [
   "invalid_grant",
+  "invalid_refresh_token",
+  "token_expired",
   "refresh_token_expired",
   "refresh_token_reused",
   "refresh_token_invalidated",

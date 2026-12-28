@@ -220,7 +220,7 @@ export * from "./models/model-settings.js";
 export * from "./models/model-sign-in-expiry-notice.js";
 export * from "./models/model-vision.js";
 export { MODEL_CANNOT_SEE_MESSAGE } from "./models/model-vision.prompt.js";
-export { hasMultipleAccounts } from "./models/personal-access.js";
+export { canUseChatGptPlan } from "./models/personal-access.js";
 export { dispatcherFetch } from "./network/undici-fetch.js";
 export * from "./notifications/expo-push.js";
 export { notificationIdentity } from "./notifications/notification-identity.js";

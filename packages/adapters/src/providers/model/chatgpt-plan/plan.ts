@@ -36,7 +36,8 @@ export function planCatalog(entries: PiCatalogEntry[]): PiCatalogEntry[] {
 
 export function availablePlanModels(
   entries: PiCatalogEntry[],
-  plans: ChatGptPlan[] = [],
+  plans: Pick<ChatGptPlan, "models">[] = [],
+  showSetup = false,
 ): PiCatalogEntry[] {
   const models = new Map(
     entries
@@ -53,7 +54,7 @@ export function availablePlanModels(
   // Before sign-in the settings picker only needs one entry for the connection.
   const first =
     [...models.values()].find((entry) => entry.recommended) ?? models.values().next().value;
-  if (!offered.size && first) offered.set(first.id, first);
+  if (showSetup && !offered.size && first) offered.set(first.id, first);
   return [
     ...entries.filter((entry) => entry.provider !== CHATGPT_PLAN_PROVIDER),
     ...offered.values(),

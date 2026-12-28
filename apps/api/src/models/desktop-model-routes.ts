@@ -1,9 +1,8 @@
 import {
   assertModelProviderAllowed,
   CHATGPT_PLAN_PROVIDER,
-  hasMultipleAccounts,
+  canUseChatGptPlan,
   importChatGptPlan,
-  modelCreditOfferings,
   planHostId,
   serializeModelSecret,
 } from "@rakazo/adapters";
@@ -23,11 +22,7 @@ export function desktopModelRoutes({ deps, authed, codexCatalog }: RouterContext
     if (actor.userId !== input.userId || actor.spaceId !== input.spaceId)
       throw new ClientError("FORBIDDEN", "Your account changed. Start sign-in again.");
     assertModelProviderAllowed(CHATGPT_PLAN_PROVIDER);
-    if (
-      modelCreditOfferings() ||
-      deps.billing?.modelCreditsEnabled ||
-      (await hasMultipleAccounts(deps.prisma))
-    )
+    if (!(await canUseChatGptPlan(deps.prisma, deps.billing?.modelCreditsEnabled)))
       throw new ClientError("FORBIDDEN", "ChatGPT plan requires a personal, single-user server.");
     const target = await modelConnectionTarget(
       deps,

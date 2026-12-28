@@ -292,6 +292,67 @@ describe("codex live catalog", () => {
     expect(read).not.toHaveBeenCalled();
   });
 
+  it("keeps each plan's own models when another plan shares its default and Codex is live", async () => {
+    const stamp = new Date(0);
+    const rows = ["older", "newer", "codex"].map((id, index) => ({
+      id,
+      userId: actor.userId,
+      provider: id === "codex" ? "openai-codex" : "chatgpt-plan",
+      secretId: id,
+      createdAt: stamp,
+      updatedAt: new Date(index),
+      userPreferences: [
+        { credentialId: id, modelId: luna, thinkingLevel: null, updatedAt: new Date(index) },
+      ],
+    }));
+    const prisma = {
+      userModelCredential: { findMany: async () => rows },
+      secret: {
+        findMany: async ({ where }: { where: { id: { in: string[] } } }) =>
+          where.id.in.map((id) => ({ id, ciphertext: id })),
+        findFirst: async ({ where }: { where: { id: string } }) => ({
+          id: where.id,
+          ciphertext: where.id,
+        }),
+      },
+    };
+    const read = vi.fn(async () => [liveModel(luna)]);
+    const secrets = {
+      load: async (id: string) =>
+        id === "codex"
+          ? oauth("acct-codex")
+          : JSON.stringify({
+              kind: "oauth",
+              credential: JSON.parse(oauth()),
+              plan: {
+                clientId: id,
+                subject: id,
+                models: (id === "older" ? [luna, sol] : [luna]).map((slug) => ({
+                  id: slug,
+                  label: `Plan ${slug}`,
+                })),
+              },
+            }),
+    };
+    const handler = appHandler({
+      prisma,
+      secrets,
+      codexCatalog: { read },
+      env: { agentRuntime: "pi" },
+    } as unknown as RouterDeps);
+    const response = await call(handler, "models/list", null);
+    expect(response.status).toBe(200);
+    const { json } = (await response.json()) as {
+      json: Array<{ provider: string; id: string; label: string; credentialIds?: string[] }>;
+    };
+    expect(read).toHaveBeenCalled();
+    expect(json.filter((e) => e.provider === "chatgpt-plan")).toMatchObject([
+      { id: luna, label: `Plan ${luna}` },
+      { id: sol, label: `Plan ${sol}`, credentialIds: ["older"] },
+    ]);
+    expect(json.some((e) => e.provider === "openai-codex" && e.id === luna)).toBe(true);
+  });
+
   it("governs each codex model by the credential that owns it", async () => {
     const stamp = new Date("2026-01-01T00:00:00.000Z");
     const credentialA = {

@@ -2,9 +2,10 @@ import { DesktopModelIntentSchema } from "@rakazo/contracts";
 import { secureHttpOrigin } from "@rakazo/contracts/network-host";
 import type { WebContents } from "electron";
 import { app, dialog } from "electron";
-import { permissionTarget } from "../desktop-state.js";
+import { desktop, permissionTarget } from "../desktop-state.js";
 import { t } from "../i18n.js";
 import { handleIpc, sentFrom } from "../ipc/ipc.js";
+import { serverHeadersFor } from "../setup/setup-config.js";
 
 /** Only the installed main process sees the grant. The renderer cannot choose its destination. */
 export function registerModelSignIn(
@@ -24,6 +25,7 @@ export function registerModelSignIn(
     const { sender } = event;
     const abort = () => attempt.abort();
     sender.once("destroyed", abort);
+    let stage: "server" | "authorization" | "import" = "server";
     try {
       const { createMiniRpc, signInWithChatGpt } = await import("../desktop-services.js");
       const rpc = createMiniRpc(
@@ -36,7 +38,11 @@ export function registerModelSignIn(
             secureHttpOrigin(permissionTarget()?.url) !== origin
           )
             throw new Error("Server changed.");
-          return sender.session.fetch(url, { ...init, bypassCustomProtocolHandlers: true });
+          return sender.session.fetch(url, {
+            ...init,
+            bypassCustomProtocolHandlers: true,
+            headers: { ...serverHeadersFor(url, desktop.currentSetup), ...init.headers },
+          });
         },
         input.spaceId,
         input.userId,
@@ -54,14 +60,22 @@ export function registerModelSignIn(
         defaultId: 1,
       });
       if (response !== 1 || !sentFrom("app", event)) return null;
+      stage = "authorization";
       const grant = await signInWithChatGpt(app.getPath("userData"), clientId, open, signal);
+      stage = "import";
       const saved = await rpc.models.finishDesktopSignIn({ ...input, grant }, { signal });
       if (sentFrom("app", event)) reveal(sender);
       return saved;
-    } catch {
+    } catch (error) {
       if (attempt.signal.aborted) return null;
       // Neither upstream HTTP errors nor failed RPC inputs may reach IPC or error reports.
-      throw new Error("Model sign-in failed.");
+      if (
+        stage === "authorization" &&
+        error instanceof Error &&
+        error.message.startsWith("Port 1455 is in use")
+      )
+        return { failure: "port" as const };
+      return { failure: stage };
     } finally {
       sender.removeListener("destroyed", abort);
       current = undefined;
