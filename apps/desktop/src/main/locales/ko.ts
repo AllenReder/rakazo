@@ -119,6 +119,10 @@ export const KO_MESSAGES: Record<string, string> = {
   "Allow bots to use this computer?": "봇이 이 컴퓨터를 사용하도록 허용할까요?",
   "Let a bot browse through this computer?": "봇이 이 컴퓨터를 통해 웹을 탐색하도록 허용할까요?",
   "Approved sites": "승인된 사이트",
+  "Connect your ChatGPT plan to this server?": "이 서버에 ChatGPT 요금제를 연결할까요?",
+  "Continue with ChatGPT": "ChatGPT로 계속하기",
+  "{server} will store and refresh your sign-in and use your ChatGPT plan for model requests. You can manage usage in ChatGPT settings.":
+    "{server}에서 로그인 정보를 저장하고 갱신하며 모델 요청에 ChatGPT 요금제를 사용합니다. 사용량은 ChatGPT 설정에서 관리할 수 있습니다.",
   Cancel: "취소",
   Allow: "허용",
   "Bots on {host} can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access in Settings.":

@@ -117,6 +117,10 @@ export const HE_MESSAGES: Record<string, string> = {
   "Allow bots to use this computer?": "לאפשר לבוטים להשתמש במחשב הזה?",
   "Let a bot browse through this computer?": "לאפשר לבוט לגלוש באינטרנט דרך המחשב הזה?",
   "Approved sites": "אתרים מורשים",
+  "Connect your ChatGPT plan to this server?": "לחבר את מינוי ChatGPT לשרת הזה?",
+  "Continue with ChatGPT": "המשך עם ChatGPT",
+  "{server} will store and refresh your sign-in and use your ChatGPT plan for model requests. You can manage usage in ChatGPT settings.":
+    "השרת {server} ישמור וירענן את פרטי ההתחברות שלך וישתמש במינוי ChatGPT שלך לבקשות למודלים. אפשר לנהל את השימוש בהגדרות ChatGPT.",
   Cancel: "ביטול",
   Allow: "אישור",
   "Bots on {host} can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access in Settings.":

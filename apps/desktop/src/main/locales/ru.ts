@@ -123,6 +123,10 @@ export const RU_MESSAGES: Record<string, string> = {
   "Let a bot browse through this computer?":
     "Разрешить боту работать в интернете через этот компьютер?",
   "Approved sites": "Разрешённые сайты",
+  "Connect your ChatGPT plan to this server?": "Подключить подписку ChatGPT к этому серверу?",
+  "Continue with ChatGPT": "Продолжить с ChatGPT",
+  "{server} will store and refresh your sign-in and use your ChatGPT plan for model requests. You can manage usage in ChatGPT settings.":
+    "Сервер {server} будет сохранять и обновлять данные входа и использовать вашу подписку ChatGPT для запросов к моделям. Управлять использованием можно в настройках ChatGPT.",
   Cancel: "Отменить",
   Allow: "Разрешить",
   "Bots on {host} can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access in Settings.":

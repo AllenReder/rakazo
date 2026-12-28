@@ -114,6 +114,10 @@ export const ZH_CN_MESSAGES: Record<string, string> = {
   "Allow bots to use this computer?": "允许 Bot 使用这台电脑？",
   "Let a bot browse through this computer?": "允许机器人通过这台电脑浏览网页吗？",
   "Approved sites": "已批准的网站",
+  "Connect your ChatGPT plan to this server?": "将你的 ChatGPT 套餐连接到此服务器？",
+  "Continue with ChatGPT": "使用 ChatGPT 继续",
+  "{server} will store and refresh your sign-in and use your ChatGPT plan for model requests. You can manage usage in ChatGPT settings.":
+    "{server} 将保存并刷新你的登录凭证，使用你的 ChatGPT 套餐调用模型。你可以在 ChatGPT 设置中管理用量。",
   Cancel: "取消",
   Allow: "允许",
   "Bots on {host} can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access in Settings.":

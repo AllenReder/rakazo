@@ -121,6 +121,10 @@ export const TR_MESSAGES: Record<string, string> = {
   "Let a bot browse through this computer?":
     "Bir botun bu bilgisayar üzerinden internette gezinmesine izin verilsin mi?",
   "Approved sites": "Onaylanan siteler",
+  "Connect your ChatGPT plan to this server?": "ChatGPT planınız bu sunucuya bağlansın mı?",
+  "Continue with ChatGPT": "ChatGPT ile devam et",
+  "{server} will store and refresh your sign-in and use your ChatGPT plan for model requests. You can manage usage in ChatGPT settings.":
+    "{server} oturum bilgilerinizi kaydedip yenileyecek ve model istekleri için ChatGPT planınızı kullanacak. Kullanımı ChatGPT ayarlarından yönetebilirsiniz.",
   Cancel: "Vazgeç",
   Allow: "İzin Ver",
   "Bots on {host} can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access in Settings.":

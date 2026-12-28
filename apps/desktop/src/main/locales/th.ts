@@ -115,6 +115,10 @@ export const TH_MESSAGES: Record<string, string> = {
   "Allow bots to use this computer?": "อนุญาตให้บอทใช้คอมพิวเตอร์เครื่องนี้ไหม",
   "Let a bot browse through this computer?": "อนุญาตให้บอทท่องเว็บผ่านคอมพิวเตอร์เครื่องนี้ไหม",
   "Approved sites": "เว็บไซต์ที่อนุญาต",
+  "Connect your ChatGPT plan to this server?": "เชื่อมต่อแพ็กเกจ ChatGPT ของคุณกับเซิร์ฟเวอร์นี้ไหม",
+  "Continue with ChatGPT": "ดำเนินการต่อด้วย ChatGPT",
+  "{server} will store and refresh your sign-in and use your ChatGPT plan for model requests. You can manage usage in ChatGPT settings.":
+    "{server} จะบันทึกและต่ออายุเซสชันการเข้าสู่ระบบของคุณ และใช้แพ็กเกจ ChatGPT ของคุณสำหรับคำขอที่ส่งไปยังโมเดล คุณจัดการการใช้งานได้ในการตั้งค่า ChatGPT",
   Cancel: "ยกเลิก",
   Allow: "อนุญาต",
   "Bots on {host} can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access in Settings.":

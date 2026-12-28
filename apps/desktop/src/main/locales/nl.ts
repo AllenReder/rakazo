@@ -119,6 +119,10 @@ export const NL_MESSAGES: Record<string, string> = {
   "Allow bots to use this computer?": "Bots toestaan deze computer te gebruiken?",
   "Let a bot browse through this computer?": "Een bot toestaan om via deze computer te surfen?",
   "Approved sites": "Goedgekeurde websites",
+  "Connect your ChatGPT plan to this server?": "Je ChatGPT-abonnement koppelen aan deze server?",
+  "Continue with ChatGPT": "Doorgaan met ChatGPT",
+  "{server} will store and refresh your sign-in and use your ChatGPT plan for model requests. You can manage usage in ChatGPT settings.":
+    "{server} bewaart en vernieuwt je aanmeldsessie en gebruikt je ChatGPT-abonnement voor modelaanvragen. Je kunt het gebruik beheren in de instellingen van ChatGPT.",
   Cancel: "Annuleer",
   Allow: "Sta toe",
   "Bots on {host} can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access in Settings.":

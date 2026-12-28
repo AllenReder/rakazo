@@ -128,6 +128,10 @@ export const ES_MESSAGES: Record<string, string> = {
   "Let a bot browse through this computer?":
     "¿Permitir que un bot navegue por internet a través de esta computadora?",
   "Approved sites": "Sitios aprobados",
+  "Connect your ChatGPT plan to this server?": "¿Conectar tu plan de ChatGPT a este servidor?",
+  "Continue with ChatGPT": "Continuar con ChatGPT",
+  "{server} will store and refresh your sign-in and use your ChatGPT plan for model requests. You can manage usage in ChatGPT settings.":
+    "{server} guardará y renovará tu sesión y usará tu plan de ChatGPT para las solicitudes a los modelos. Puedes gestionar el uso en la configuración de ChatGPT.",
   Cancel: "Cancelar",
   Allow: "Permitir",
   "Bots on {host} can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access in Settings.":

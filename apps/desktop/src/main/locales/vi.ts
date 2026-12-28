@@ -120,6 +120,10 @@ export const VI_MESSAGES: Record<string, string> = {
   "Allow bots to use this computer?": "Cho phép trợ lý dùng máy tính này?",
   "Let a bot browse through this computer?": "Cho phép bot duyệt web qua máy tính này?",
   "Approved sites": "Trang web được phép",
+  "Connect your ChatGPT plan to this server?": "Kết nối gói ChatGPT của bạn với máy chủ này?",
+  "Continue with ChatGPT": "Tiếp tục với ChatGPT",
+  "{server} will store and refresh your sign-in and use your ChatGPT plan for model requests. You can manage usage in ChatGPT settings.":
+    "{server} sẽ lưu và làm mới phiên đăng nhập của bạn, đồng thời dùng gói ChatGPT của bạn cho các yêu cầu gửi đến mô hình. Bạn có thể quản lý mức sử dụng trong phần cài đặt ChatGPT.",
   Cancel: "Huỷ",
   Allow: "Cho phép",
   "Bots on {host} can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access in Settings.":

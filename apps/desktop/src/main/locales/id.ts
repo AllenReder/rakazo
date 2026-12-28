@@ -125,6 +125,10 @@ export const ID_MESSAGES: Record<string, string> = {
   "Allow bots to use this computer?": "Izinkan bot menggunakan komputer ini?",
   "Let a bot browse through this computer?": "Izinkan bot menjelajah web melalui komputer ini?",
   "Approved sites": "Situs yang disetujui",
+  "Connect your ChatGPT plan to this server?": "Hubungkan paket ChatGPT Anda ke server ini?",
+  "Continue with ChatGPT": "Lanjutkan dengan ChatGPT",
+  "{server} will store and refresh your sign-in and use your ChatGPT plan for model requests. You can manage usage in ChatGPT settings.":
+    "{server} akan menyimpan dan memperbarui sesi masuk Anda serta menggunakan paket ChatGPT Anda untuk permintaan model. Anda dapat mengelola penggunaan di pengaturan ChatGPT.",
   Cancel: "Batal",
   Allow: "Izinkan",
   "Bots on {host} can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access in Settings.":

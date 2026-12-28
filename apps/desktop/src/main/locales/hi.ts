@@ -119,6 +119,10 @@ export const HI_MESSAGES: Record<string, string> = {
   "Allow bots to use this computer?": "बॉट को इस कंप्यूटर का इस्तेमाल करने दें?",
   "Let a bot browse through this computer?": "क्या बॉट को इस कंप्यूटर के ज़रिए वेब ब्राउज़ करने दें?",
   "Approved sites": "अनुमत साइटें",
+  "Connect your ChatGPT plan to this server?": "अपने ChatGPT प्लान को इस सर्वर से जोड़ें?",
+  "Continue with ChatGPT": "ChatGPT के साथ जारी रखें",
+  "{server} will store and refresh your sign-in and use your ChatGPT plan for model requests. You can manage usage in ChatGPT settings.":
+    "{server} आपकी साइन-इन जानकारी सेव और रीफ़्रेश करेगा और मॉडल के अनुरोधों के लिए आपके ChatGPT प्लान का इस्तेमाल करेगा। आप ChatGPT की सेटिंग में इस्तेमाल मैनेज कर सकते हैं।",
   Cancel: "रद्द करें",
   Allow: "अनुमति दें",
   "Bots on {host} can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access in Settings.":

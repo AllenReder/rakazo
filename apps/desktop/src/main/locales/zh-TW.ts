@@ -115,6 +115,10 @@ export const ZH_TW_MESSAGES: Record<string, string> = {
   "Allow bots to use this computer?": "要允許機器人使用這台電腦嗎？",
   "Let a bot browse through this computer?": "允許機器人透過這台電腦瀏覽網頁嗎？",
   "Approved sites": "已核准的網站",
+  "Connect your ChatGPT plan to this server?": "要將你的 ChatGPT 方案連結到這台伺服器嗎？",
+  "Continue with ChatGPT": "使用 ChatGPT 繼續",
+  "{server} will store and refresh your sign-in and use your ChatGPT plan for model requests. You can manage usage in ChatGPT settings.":
+    "{server} 會儲存並更新你的登入憑證，使用你的 ChatGPT 方案呼叫模型。你可以在 ChatGPT 設定中管理用量。",
   Cancel: "取消",
   Allow: "允許",
   "Bots on {host} can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access in Settings.":

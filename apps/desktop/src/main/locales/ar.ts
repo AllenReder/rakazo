@@ -122,6 +122,10 @@ export const AR_MESSAGES: Record<string, string> = {
   "Allow bots to use this computer?": "هل تسمح للبوتات باستخدام هذا الحاسوب؟",
   "Let a bot browse through this computer?": "هل تسمح لبوت بتصفح الويب عبر هذا الكمبيوتر؟",
   "Approved sites": "المواقع المسموح بها",
+  "Connect your ChatGPT plan to this server?": "هل تريد ربط خطة ChatGPT بهذا الخادم؟",
+  "Continue with ChatGPT": "المتابعة باستخدام ChatGPT",
+  "{server} will store and refresh your sign-in and use your ChatGPT plan for model requests. You can manage usage in ChatGPT settings.":
+    "سيحفظ {server} بيانات تسجيل الدخول ويجدّدها، وسيستخدم خطة ChatGPT الخاصة بك لطلبات النماذج. يمكنك إدارة الاستخدام في إعدادات ChatGPT.",
   Cancel: "إلغاء",
   Allow: "سماح",
   "Bots on {host} can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access in Settings.":

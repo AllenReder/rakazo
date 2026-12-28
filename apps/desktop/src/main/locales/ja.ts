@@ -121,6 +121,10 @@ export const JA_MESSAGES: Record<string, string> = {
   "Let a bot browse through this computer?":
     "ボットがこのコンピュータを経由してウェブを閲覧することを許可しますか？",
   "Approved sites": "許可済みのサイト",
+  "Connect your ChatGPT plan to this server?": "ChatGPT プランをこのサーバーに接続しますか？",
+  "Continue with ChatGPT": "ChatGPT で続ける",
+  "{server} will store and refresh your sign-in and use your ChatGPT plan for model requests. You can manage usage in ChatGPT settings.":
+    "{server} はログイン情報を保存・更新し、モデルへのリクエストにお使いの ChatGPT プランを使用します。使用状況は ChatGPT の設定で管理できます。",
   Cancel: "キャンセル",
   Allow: "許可",
   "Bots on {host} can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access in Settings.":

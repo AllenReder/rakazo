@@ -128,6 +128,10 @@ export const PL_MESSAGES: Record<string, string> = {
   "Let a bot browse through this computer?":
     "Zezwolić botowi na przeglądanie internetu przez ten komputer?",
   "Approved sites": "Zatwierdzone witryny",
+  "Connect your ChatGPT plan to this server?": "Połączyć plan ChatGPT z tym serwerem?",
+  "Continue with ChatGPT": "Kontynuuj z ChatGPT",
+  "{server} will store and refresh your sign-in and use your ChatGPT plan for model requests. You can manage usage in ChatGPT settings.":
+    "Serwer {server} będzie zapisywać i odnawiać sesję oraz używać Twojego planu ChatGPT do wysyłania zapytań do modeli. Użyciem możesz zarządzać w ustawieniach ChatGPT.",
   Cancel: "Anuluj",
   Allow: "Zezwól",
   "Bots on {host} can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access in Settings.":
