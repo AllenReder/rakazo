@@ -43,12 +43,14 @@ const message = z.object({
   // UTF-16 offsets in text where each bubble after the first starts.
   splits: z.array(seq).optional(),
   outgoing: z.boolean(),
+  markdown: z.literal(true).optional(),
   images: z.array(id).max(miniAttachmentMaxCount).optional(),
   files: z.array(z.string().max(ARTIFACT_NAME_MAX_LENGTH)).max(miniAttachmentMaxCount).optional(),
   overflow: z.literal(true).optional(),
 });
 const image = { type: z.literal("image"), ...thread, messageId: id, artifactId: id };
 const label = z.string().min(1).max(512);
+const url = z.url({ protocol: /^https?$/ }).max(8192);
 const labels = z.object({
   expand: label,
   empty: label,
@@ -118,6 +120,13 @@ export const miniChatUpdate = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("sent"), ...target, nonce: id.max(200), seq }),
   z.object({ type: z.literal("uploaded"), ...target, nonce: id.max(200), artifactId: id }),
+  // Without a prompt, the reader already trusts the site and the link opens at once.
+  z.object({
+    type: z.literal("link"),
+    session: id,
+    url,
+    prompt: z.object({ title: label, open: label, always: label.optional() }).optional(),
+  }),
   z.object({
     type: z.literal("error"),
     ...target,
@@ -159,6 +168,8 @@ export const miniChatAction = z.discriminatedUnion("type", [
   z.object({ type: z.literal("older"), ...thread }),
   z.object({ type: z.literal("read"), ...thread, displayedSeq: seq }),
   z.object({ type: z.literal("open"), ...thread }),
+  z.object({ type: z.literal("link"), ...thread, url }),
+  z.object({ type: z.literal("trust"), ...thread, url }),
 ]);
 
 export type MiniChatUpdate = z.infer<typeof miniChatUpdate>;

@@ -28,3 +28,11 @@ export function miniChatError(sending: boolean, imageRefused = false): string {
   if (imageRefused) return t("This model cannot read images. Choose a model that supports images.");
   return sending ? t("Could not send the message") : t("Couldn't load conversation");
 }
+
+export function miniLinkPrompt(site: string | undefined) {
+  return {
+    title: t("Open external link?"),
+    open: t("Open"),
+    ...(site && { always: t("Always open {site}", { site }) }),
+  };
+}

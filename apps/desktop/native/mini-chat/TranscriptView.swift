@@ -236,7 +236,7 @@ private struct MessageRow: View {
       if message.overflow == true {
         Button(chat.labels.open) { chat.open() }.buttonStyle(.glass)
       } else if !message.text.isEmpty {
-        let text = MessageBubbles(texts: message.bubbles, outgoing: message.outgoing)
+        let text = MessageBubbles(message: message)
           .textSelection(.enabled)
         if moving || departure != nil {
           text.anchorPreference(key: BubbleBounds.self, value: .bounds) {
@@ -267,13 +267,15 @@ struct BubbleText: ViewModifier {
 }
 
 struct MessageBubbles: View {
-  let texts: [String]
-  let outgoing: Bool
+  let message: Message?
+  var fallback = ""
 
   var body: some View {
+    let texts = message?.bubbles ?? [fallback]
+    let outgoing = message?.outgoing == true
     VStack(alignment: outgoing ? .trailing : .leading, spacing: 4) {
       ForEach(Array(texts.enumerated()), id: \.offset) { index, text in
-        Text(verbatim: text)
+        MessageText(text: text, markdown: message?.markdown == true)
           .modifier(
             MessageBubble(
               outgoing: outgoing, joinsAbove: index > 0, joinsBelow: index < texts.count - 1))

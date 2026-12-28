@@ -23,6 +23,7 @@ import {
   withLiveStreamingProgress,
 } from "@rakazo/core";
 import { t } from "../i18n.js";
+import { settleMarkdown } from "./live-markdown.js";
 import type { MiniChatUpdate } from "./protocol.js";
 import { miniAttachmentMaxCount, miniTranscriptBytes, miniTranscriptRows } from "./protocol.js";
 
@@ -45,7 +46,8 @@ function miniRow(message: ThreadMessage, { userId, splitReplies, cache }: Viewer
   if (message.role === "system") return;
   const images = new Set<string>();
   const files: string[] = [];
-  const lines: string[] = [];
+  const parts: string[] = [];
+  const bot = message.role === "bot";
   for (const raw of message.blocks) {
     const block = visibleTranscriptBlock(raw);
     // Keep entire user-visible bubbles. Reply excerpts are intentionally shorter
@@ -57,15 +59,15 @@ function miniRow(message: ThreadMessage, { userId, splitReplies, cache }: Viewer
       (block.kind === "progress" && !block.activity) ||
       (block.kind === "ask" && isQuestionAskBlock(block))
     ) {
-      if (block.text) lines.push(block.text);
+      if (block.text) parts.push(block.text);
     } else if (block.kind === "feedback_receipt") {
-      lines.push(block.description);
+      parts.push(block.description);
     } else if (block.kind === "products") {
-      lines.push(...productTextLines(block));
+      parts.push(productTextLines(block).join("\n"));
     } else if (block.kind === "choice") {
-      lines.push(block.question);
+      parts.push(block.question);
     } else if (block.kind === "card") {
-      for (const line of block.lines) lines.push(`${line.k} → ${line.v}`);
+      parts.push(block.lines.map((line) => `${line.k} → ${line.v}`).join("\n"));
     } else if (
       (block.kind === "image" || block.kind === "file") &&
       isAttachmentImageMimeType(block.mimeType) &&
@@ -78,7 +80,10 @@ function miniRow(message: ThreadMessage, { userId, splitReplies, cache }: Viewer
       files.push(toUSVString(sliceWellFormed(block.name, ARTIFACT_NAME_MAX_LENGTH)));
     }
   }
-  let body = lines.join("\n").trim();
+  // Without a blank line, Markdown reads the next block as the end of the last list or table.
+  let body = parts.join(bot ? "\n\n" : "\n").trim();
+  if (bot && isLiveMessage(message)) body = settleMarkdown(body);
+  const markdown = bot && body !== "";
   if (!body) {
     if (!isDurableMessage(message)) return;
     if (!images.size && !files.length) body = t("Open in Rakazo");
@@ -91,12 +96,13 @@ function miniRow(message: ThreadMessage, { userId, splitReplies, cache }: Viewer
       ? (channelMessageSender(message.blocks) ?? message.author?.name)
       : undefined;
   const text = toUSVString([name, body].filter(Boolean).join(": "));
-  const splits = splitReplies && message.role === "bot" ? bubbleStarts(text, cache) : [];
+  const splits = splitReplies && markdown ? bubbleStarts(text, cache) : [];
   return {
     id: message.id,
     text,
     ...(splits.length && { splits }),
     outgoing,
+    ...(markdown && { markdown }),
     ...(outgoing && !isLiveMessage(message) && { seq: message.seq }),
     ...(images.size && { images: [...images] }),
     ...(files.length && { files }),

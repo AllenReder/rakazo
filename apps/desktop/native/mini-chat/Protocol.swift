@@ -43,6 +43,7 @@ struct Bot: Decodable, Identifiable {
 struct Message: Decodable, Identifiable, Equatable {
   let id, text: String
   let outgoing: Bool
+  var markdown: Bool?
   var images: [String]?
   var files: [String]?
   var overflow: Bool?
@@ -78,6 +79,12 @@ struct ImageKey: Hashable, Decodable {
   var conversation: ConversationKey { ConversationKey(bot: botId, thread: threadId) }
 }
 
+/// What to ask before opening a link to a site the reader has not trusted.
+struct LinkPrompt: Decodable {
+  let title, open: String
+  var always: String?
+}
+
 struct Transcript: Decodable, Equatable {
   let botId, threadId: String
   var messages: [Message]
@@ -106,6 +113,7 @@ struct Update: Decodable {
     case thread(Transcript)
     case image(ImageKey, String?)
     case sent(String, String, Int)
+    case link(URL, LinkPrompt?)
     case uploaded(String, String)
     case error(String, String?, String, older: Bool, imageRefused: Bool)
   }
@@ -115,7 +123,7 @@ struct Update: Decodable {
 
   private enum Keys: CodingKey {
     case type, sound, session, bots, labels, anchor, botId, threadId, text, nonce, message, data, older,
-      seq, attachments, artifactId, imageRefused
+      seq, attachments, artifactId, imageRefused, url, prompt
   }
 
   init(from decoder: Decoder) throws {
@@ -148,6 +156,10 @@ struct Update: Decodable {
         try string(.botId), try string(.nonce), try fields.decode(Int.self, forKey: .seq))
     case "uploaded":
       event = .uploaded(try string(.nonce), try string(.artifactId))
+    case "link":
+      event = .link(
+        try fields.decode(URL.self, forKey: .url),
+        try fields.decodeIfPresent(LinkPrompt.self, forKey: .prompt))
     case "error":
       event = .error(
         try string(.botId), try fields.decodeIfPresent(String.self, forKey: .nonce),
@@ -162,7 +174,7 @@ struct Update: Decodable {
 }
 
 struct Action: Encodable {
-  enum Kind: String, Encodable { case ready, select, close, attach, send, older, read, open, tray, image }
+  enum Kind: String, Encodable { case ready, select, close, attach, send, older, read, open, tray, image, link, trust }
   let type: Kind
   var session: String?
   var botId: String?
@@ -174,6 +186,7 @@ struct Action: Encodable {
   var data: Data?
   var files: [String]?
   var asFile: Bool?
+  var url: URL?
   var nonce: String?
   var displayedSeq: Int?
   var covered: Bool?

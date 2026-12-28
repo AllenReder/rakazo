@@ -51,6 +51,8 @@ async function connect({ spaceId = "design", streamReplies = false, paused = fal
   }[] = [];
   const nextPage = new Map<string, Response | Promise<Response | undefined>>();
   const history = vi.fn<() => Response>();
+  const trustedSites = vi.fn<() => Promise<string[]>>(async () => []);
+  let openAll = false;
   const head = vi.fn<(botId: string) => Promise<string>>(
     async (id) => bots.find((b) => b.id === id)!.threadId,
   );
@@ -112,7 +114,11 @@ async function connect({ spaceId = "design", streamReplies = false, paused = fal
         const result = reply({
           userId: "viewer",
           spaceId: "design",
-          chatPreferences: { streamReplies, notificationSounds: true },
+          chatPreferences: {
+            streamReplies,
+            notificationSounds: true,
+            openLinksWithoutPrompt: openAll,
+          },
         });
         const pending = delayedSettings;
         delayedSettings = undefined;
@@ -142,6 +148,8 @@ async function connect({ spaceId = "design", streamReplies = false, paused = fal
         await upload();
         return reply({ id: `stored-${input.clientNonce}` });
       }
+      if (path === "trustedLinkSites/list") return reply(await trustedSites());
+      if (path === "trustedLinkSites/trust") return reply({ site: "saved" });
       return reply({ ok: true });
     },
   });
@@ -172,6 +180,10 @@ async function connect({ spaceId = "design", streamReplies = false, paused = fal
     head,
     send,
     upload,
+    trustedSites,
+    openAllLinks: () => {
+      openAll = true;
+    },
     ready: () => receive({ type: "ready" }),
     coverTray,
     crash: () => crash(),
@@ -370,6 +382,39 @@ it("never sends a message without one of its attachments", async () => {
   expect(f.updates("error").map((packet) => packet.nonce)).toEqual(
     expect.arrayContaining(["first", "second"]),
   );
+});
+
+it("asks before opening a link unless the reader trusts its site or turned the prompt off", async () => {
+  const f = await readyPanel();
+  f.action({ type: "select", ...studio });
+  await flush();
+  const open = async (url: string) => {
+    f.action({ type: "link", ...studio, url });
+    await flush();
+    return f.updates("link").at(-1);
+  };
+  const url = "https://docs.example.com/plan";
+  const prompt = {
+    title: "Open external link?",
+    open: "Open",
+    always: "Always open example.com",
+  };
+  expect(await open(url)).toMatchObject({ url, prompt });
+  f.trustedSites.mockRejectedValueOnce(new Error("offline"));
+  expect(await open(url)).toMatchObject({ url, prompt });
+
+  f.trustedSites.mockResolvedValue(["example.com"]);
+  expect(await open(url)).not.toHaveProperty("prompt");
+  expect(await open("https://example.com.attacker.test/")).toHaveProperty("prompt");
+  f.openAllLinks();
+  expect(await open("https://elsewhere.test/")).not.toHaveProperty("prompt");
+
+  const answered = f.updates("link").length;
+  await open("file:///etc/hosts");
+  expect(f.updates("link")).toHaveLength(answered);
+  f.action({ type: "trust", ...studio, url });
+  await flush();
+  expect(f.calls("trustedLinkSites/trust").map((call) => call.input)).toEqual([{ url }]);
 });
 
 it("delivers a retry receipt to the original bot after switching chats", async () => {
@@ -730,7 +775,9 @@ it("splits only bot replies at blank lines and follows the setting while a chat 
     [starts],
     [undefined],
   ]);
-  expect(pages.map((page) => page.messages.at(-1)?.text)).toEqual([text, text, text]);
+  for (const page of pages) {
+    expect(page.messages.at(-1)).toMatchObject({ text, markdown: true });
+  }
 });
 
 it("distinguishes a retryable pagination error from loss of access to the chat", async () => {
