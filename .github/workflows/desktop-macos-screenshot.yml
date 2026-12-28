@@ -15,7 +15,9 @@ on:
       - "apps/desktop/src/main/windows/window-options.ts"
       - "packages/contracts/src/clients/desktop.ts"
   pull_request:
+    branches-ignore: [personal]
     paths: *desktop-setup-paths
+  workflow_call:
 
 permissions:
   contents: read

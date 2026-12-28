@@ -56,7 +56,8 @@ jobs:
 
   dependency-review:
     name: Dependency review
-    if: github.event_name == 'pull_request'
+    # The personal fork lacks Dependency Graph. Its lockfile audits run in dependency-security.yml.
+    if: github.event_name == 'pull_request' && github.base_ref != 'personal'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

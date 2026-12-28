@@ -16,7 +16,7 @@ def git(root, *args):
     return subprocess.check_output(["git", *args], cwd=root, stderr=subprocess.DEVNULL, text=True)
 
 
-def areas(change, head_ref=""):
+def areas(change, head_ref="", script=SCRIPT):
     """Commit `change(root)` on a branch, merge it into the base, and classify the merge commit."""
     with tempfile.TemporaryDirectory() as directory:
         root = pathlib.Path(directory)
@@ -40,7 +40,7 @@ def areas(change, head_ref=""):
         git(root, "commit", "-qm", "unrelated main commit")
         git(root, "merge", "-q", "--no-ff", "-m", "merge", "pr")
         env = {**os.environ, "HEAD_REF": head_ref}
-        output = subprocess.check_output(["bash", str(SCRIPT)], cwd=root, env=env, text=True)
+        output = subprocess.check_output(["bash", str(script)], cwd=root, env=env, text=True)
         return dict(line.split("=", 1) for line in output.split())
 
 
@@ -78,6 +78,34 @@ EVERY_BROWSER_AREA = (*PRODUCT, "www")
 
 
 class ChangedAreasTests(unittest.TestCase):
+    def test_personal_native_jobs_only_run_for_their_own_inputs(self):
+        script = SCRIPT.with_name("personal-native.sh")
+        cases = [
+            ([
+                "pnpm-lock.yaml",
+                "packages/contracts/src/clients/desktop.ts",
+                "apps/mobile/app/settings.tsx",
+                "apps/desktop/src/main/auth/model-sign-in.ts",
+            ], False, False),
+            ([
+                "apps/mobile/modules/example/android/build.gradle",
+                "apps/mobile/plugins/with-android-only.js",
+            ], False, False),
+            (["apps/mobile/modules/example/ios/Example.swift"], True, False),
+            (["apps/desktop/src/setup-renderer/setup.js"], False, True),
+            (["packages/ui-tokens/assets/Rakazo.icon/icon.json"], True, True),
+            (["apps/mobile/app.config.ts", "packages/ui-tokens/assets/icon.png"], True, True),
+        ]
+        for paths, ios, mac in cases:
+            with self.subTest(paths=paths):
+                def change(root, paths=paths):
+                    for path in paths:
+                        write(path)(root)
+
+                self.assertEqual(areas(change, script=script), {
+                    "ios_simulator": str(ios).lower(), "macos_setup": str(mac).lower(),
+                })
+
     def test_classifies_what_the_pull_request_changed(self):
         cases = [
             ("apps/mobile/app/screen.tsx", expect()),
