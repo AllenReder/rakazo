@@ -1,7 +1,11 @@
 import { toUSVString } from "node:util";
 import { splitSource } from "@rakazo/chat-ui/markdown-blocks";
 import type { ThreadMessage, ThreadSnapshot } from "@rakazo/contracts";
-import { isAttachmentImageMimeType, visibleTranscriptBlock } from "@rakazo/contracts";
+import {
+  ARTIFACT_NAME_MAX_LENGTH,
+  isAttachmentImageMimeType,
+  visibleTranscriptBlock,
+} from "@rakazo/contracts";
 import {
   activeThreadRuns,
   channelMessageSender,
@@ -14,13 +18,13 @@ import {
   isRunWorking,
   newestMessageSeq,
   productTextLines,
-  replyAttachment,
+  sliceWellFormed,
   userVisibleMessages,
   withLiveStreamingProgress,
 } from "@rakazo/core";
 import { t } from "../i18n.js";
 import type { MiniChatUpdate } from "./protocol.js";
-import { miniImageMaxCount, miniTranscriptBytes, miniTranscriptRows } from "./protocol.js";
+import { miniAttachmentMaxCount, miniTranscriptBytes, miniTranscriptRows } from "./protocol.js";
 
 type Row = Extract<MiniChatUpdate, { type: "thread" }>["messages"][number];
 type Split = ReturnType<typeof splitSource>;
@@ -40,6 +44,7 @@ function bubbleStarts(text: string, cache?: RowCache) {
 function miniRow(message: ThreadMessage, { userId, splitReplies, cache }: Viewer): Row | undefined {
   if (message.role === "system") return;
   const images = new Set<string>();
+  const files: string[] = [];
   const lines: string[] = [];
   for (const raw of message.blocks) {
     const block = visibleTranscriptBlock(raw);
@@ -66,18 +71,17 @@ function miniRow(message: ThreadMessage, { userId, splitReplies, cache }: Viewer
       isAttachmentImageMimeType(block.mimeType) &&
       typeof block.artifactId === "string" &&
       /^[a-zA-Z0-9_-]{1,256}$/.test(block.artifactId) &&
-      images.size < miniImageMaxCount
+      images.size < miniAttachmentMaxCount
     ) {
       images.add(block.artifactId);
+    } else if (block.kind === "file" && files.length < miniAttachmentMaxCount) {
+      files.push(toUSVString(sliceWellFormed(block.name, ARTIFACT_NAME_MAX_LENGTH)));
     }
   }
   let body = lines.join("\n").trim();
   if (!body) {
     if (!isDurableMessage(message)) return;
-    if (!images.size) {
-      const attachment = replyAttachment(message.blocks);
-      body = (attachment?.kind === "file" && attachment.name) || t("Open in Rakazo");
-    }
+    if (!images.size && !files.length) body = t("Open in Rakazo");
   }
   const outgoing =
     isOwnMessage(message, userId) &&
@@ -95,6 +99,7 @@ function miniRow(message: ThreadMessage, { userId, splitReplies, cache }: Viewer
     outgoing,
     ...(outgoing && !isLiveMessage(message) && { seq: message.seq }),
     ...(images.size && { images: [...images] }),
+    ...(files.length && { files }),
   };
 }
 
