@@ -17199,6 +17199,14 @@ msgstr "語音辨識速度跟不上。請重新啟動 Live 以再次使用麥克
 msgid "Spending limit"
 msgstr "支出上限"
 
+#: apps/mobile/app/(settings)/general.tsx
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
+#: apps/web/src/pages/settings/settings-search.ts
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Split bot replies into bubbles"
+msgstr "將 Bot 回覆拆分為多個氣泡"
+
 #: apps/web/src/pages/space/Mail.tsx
 msgid "Split view"
 msgstr "分割檢視"

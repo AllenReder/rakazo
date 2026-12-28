@@ -264,6 +264,13 @@ export default function TelegramSettings({ botId, close }: { botId: string; clos
                     onChange={(detailed) => update.run(setup.preferences({ detailed }))}
                   />
                   <SwitchRow
+                    id={`${ids}-split`}
+                    label={<Trans>Split bot replies into bubbles</Trans>}
+                    checked={client.splitReplies}
+                    disabled={busy}
+                    onChange={(splitReplies) => update.run(setup.preferences({ splitReplies }))}
+                  />
+                  <SwitchRow
                     id={`${ids}-silent`}
                     label={<Trans>Silent notifications</Trans>}
                     checked={client.muted}

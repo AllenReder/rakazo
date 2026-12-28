@@ -17198,6 +17198,14 @@ msgstr "语音识别已跟不上。请重启 Live 以再次使用麦克风。"
 msgid "Spending limit"
 msgstr "支出上限"
 
+#: apps/mobile/app/(settings)/general.tsx
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
+#: apps/web/src/pages/settings/settings-search.ts
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Split bot replies into bubbles"
+msgstr "将 Bot 回复拆分为多个气泡"
+
 #: apps/web/src/pages/space/Mail.tsx
 msgid "Split view"
 msgstr "分栏视图"

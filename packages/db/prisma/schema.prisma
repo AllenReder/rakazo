@@ -4364,6 +4364,7 @@ model TelegramClient {
   lastError      String?
   muted          Boolean  @default(false)
   detailed       Boolean  @default(true)
+  splitReplies   Boolean  @default(true)
   voice          String   @default("off")
   language       String   @default("zh")
   createdAt      DateTime @default(now())

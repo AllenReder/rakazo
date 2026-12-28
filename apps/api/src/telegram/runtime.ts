@@ -120,8 +120,16 @@ export async function startTelegramClients(server: Server, shutdown: AbortSignal
       const previous = active.get(client.id);
       if (previous && previous.client.ownerId === client.ownerId) {
         // Do not interrupt a private reply or the action that connected a group.
-        const { detailed, muted, voice, language, username, lastError } = client;
-        Object.assign(previous.client, { detailed, muted, voice, language, username, lastError });
+        const { detailed, splitReplies, muted, voice, language, username, lastError } = client;
+        Object.assign(previous.client, {
+          detailed,
+          splitReplies,
+          muted,
+          voice,
+          language,
+          username,
+          lastError,
+        });
         previous.routes = routes;
         previous.changed?.();
         continue;

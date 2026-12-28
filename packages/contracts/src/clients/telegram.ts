@@ -6,6 +6,7 @@ const voiceMode = z.enum(["off", "voice", "always"]);
 const language = z.enum(["zh", "en"]);
 const preferences = z.object({
   detailed: z.boolean(),
+  splitReplies: z.boolean(),
   muted: z.boolean(),
   voice: voiceMode,
   language,

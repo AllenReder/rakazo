@@ -155,6 +155,15 @@ export function TelegramSettings({ botId }: { botId: string }) {
             ) : null,
             setup.connected ? (
               <SettingsSwitch
+                key="split"
+                label={t`Split bot replies into bubbles`}
+                value={client.splitReplies}
+                disabled={busy}
+                onChange={(splitReplies) => update.run(setup.preferences({ splitReplies }))}
+              />
+            ) : null,
+            setup.connected ? (
+              <SettingsSwitch
                 key="silent"
                 label={t`Silent notifications`}
                 value={client.muted}

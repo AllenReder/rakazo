@@ -315,6 +315,13 @@ export function settingsCard(chat: Chat): Card {
       ],
       [
         button(
+          `${t("回复分气泡", "Split replies")} · ${client.splitReplies ? t("开启", "On") : t("关闭", "Off")}`,
+          "splitReplies",
+          { value: String(!client.splitReplies) },
+        ),
+      ],
+      [
+        button(
           `${t("消息通知", "Notifications")} · ${client.muted ? t("静音", "Silent") : t("开启", "On")}`,
           "mute",
           { value: String(!client.muted) },

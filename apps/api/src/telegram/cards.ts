@@ -42,6 +42,7 @@ const actionSchema = z.object({
     "voice",
     "mute",
     "detail",
+    "splitReplies",
     "language",
     "answer",
     "focus",
@@ -299,7 +300,8 @@ export async function remember(
 /** Edits, reconnects and replayed events address the same Telegram message. */
 export async function deliverCard(chat: Chat, key: string, card: Card, messageId?: string) {
   const previous = await receipt(chat, key);
-  const hash = digest(JSON.stringify(card));
+  // An edit cannot change how a message arrived, only what it shows.
+  const hash = digest(JSON.stringify({ ...card, silent: undefined, replyTo: undefined }));
   if (previous?.telegramId && previous.digest === hash) return previous.telegramId;
   const id = await showCard(chat, card, previous?.telegramId ?? undefined);
   await remember(chat, key, id, messageId, hash);

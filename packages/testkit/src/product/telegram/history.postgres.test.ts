@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { MessageBlock } from "@rakazo/contracts";
 import { callRequestClientNonce } from "@rakazo/core";
 import { appendEvent, createThreadMessage } from "@rakazo/db";
 import { describe, expect, it, vi } from "vitest";
@@ -288,29 +289,97 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("Telegram history", () => {
     ).toBe(0);
   });
 
-  it("keeps the original long formatted reply and its quote, splitting only a rejected rich message", async () => {
-    await connect();
-    const { botId, app, telegram } = fixture;
+  async function reply(blocks: MessageBlock[], replyToMessageId?: string) {
+    const { botId, app } = fixture;
     const db = asSystem(app.prisma);
     const { threadId } = await rpc("threads/get", { botId });
     const { spaceId } = await db.bot.findUniqueOrThrow({ where: { id: botId } });
-    const add = async (text: string, replyToMessageId?: string) => {
-      const m = await createThreadMessage(db, {
-        threadId,
-        botId,
-        role: "bot",
-        blocks: [{ kind: "text", text }],
-        replyToMessageId,
-      });
-      await appendEvent(db, {
-        spaceId,
-        threadId,
-        botId,
-        type: "thread.message.created",
-        payload: { messageId: m.id, role: "bot" },
-      });
-      return m;
+    const m = await createThreadMessage(db, {
+      threadId,
+      botId,
+      role: "bot",
+      blocks,
+      replyToMessageId,
+    });
+    const event = { spaceId, threadId, botId, payload: { messageId: m.id, role: "bot" } };
+    await appendEvent(db, { ...event, type: "thread.message.created" });
+    return {
+      ...m,
+      touch: () =>
+        appendEvent(asSystem(fixture.app.prisma), { ...event, type: "thread.message.updated" }),
     };
+  }
+  const splitReplies = async (enabled: boolean) => {
+    const { botId } = fixture;
+    const client = await rpc("telegramClient/get", { botId });
+    await rpc("telegramClient/update", {
+      botId,
+      clientId: client!.id,
+      action: { kind: "preferences", splitReplies: enabled },
+    });
+  };
+
+  it("sends a reply as several messages that ring once and still answer as one", async () => {
+    await connect();
+    const { botId, telegram } = fixture;
+    const steps: MessageBlock = { kind: "steps", steps: [{ label: "Read notes", count: 1 }] };
+    const from = telegram.requests.length;
+    const text = "Saturday morning\n\n- Walk\n- Breakfast\n\nBring a coat.";
+    const message = await reply([{ kind: "text", text }, steps]);
+    // Stored events reach the receiver when it reconnects.
+    await fixture.restart();
+    const delivered = async (start: number, ending: string) =>
+      vi.waitFor(() => {
+        const sent = telegram.requests
+          .slice(start)
+          .filter((r) => r.method === "sendMessage" || r.method === "sendRichMessage");
+        expect(sent.at(-1)?.text ?? sent.at(-1)?.rich_message?.markdown).toContain(ending);
+        return sent;
+      }, wait);
+    const sent = await delivered(from, "Bring a coat");
+    expect(sent.map((r) => r.rich_message?.markdown ?? r.text)).toEqual([
+      "Saturday morning",
+      "- Walk\n- Breakfast",
+      "Bring a coat\\.",
+    ]);
+    expect(sent.map((r) => r.disable_notification)).toEqual([false, true, true]);
+    expect(sent.map((r) => Boolean(r.reply_markup?.inline_keyboard.length))).toEqual([
+      false,
+      false,
+      true,
+    ]);
+    await send({
+      message: { ...dm("tea first", 901), reply_to_message: dm("item", sent[1]!.message_id) },
+    });
+    expect(
+      (await rpc("threads/get", { botId })).messages.findLast((m) => m.role === "user")
+        ?.replyToMessageId,
+    ).toBe(message.id);
+
+    await splitReplies(false);
+    const next = telegram.requests.length;
+    await message.touch();
+    await reply([{ kind: "text", text: "One\n\nTwo" }]);
+    await fixture.restart();
+    const whole = await delivered(next, "Two");
+    expect(whole.filter((r) => r.text?.includes("One"))).toHaveLength(1);
+    // The earlier reply keeps its layout. Nothing it shows changed, so nothing is sent again.
+    expect(
+      telegram.requests.slice(next).some((r) => sent.some((s) => s.message_id === r.message_id)),
+    ).toBe(false);
+    expect(
+      await asSystem(fixture.app.prisma).telegramReceipt.count({
+        where: { messageId: message.id, key: { startsWith: `message:${message.id}:` } },
+      }),
+    ).toBe(3);
+  });
+
+  it("keeps the original long formatted reply and its quote, splitting only a rejected rich message", async () => {
+    await connect();
+    await splitReplies(false);
+    const { botId, telegram } = fixture;
+    const add = (text: string, replyToMessageId?: string) =>
+      reply([{ kind: "text", text }], replyToMessageId);
     const part = await add(`# First report\n\n${"item ".repeat(980)}end marker`);
     const rich = `# Second report\n\n| Name | Price |\n| --- | --- |\n| Blue | 2 |\n\n${"line ".repeat(980)}rich ending`;
     const second = await add(rich, part.id);

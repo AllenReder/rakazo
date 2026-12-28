@@ -124,6 +124,7 @@ const base = "https://api.telegram.org";
 export const telegramDownloadLimit = 20 * 1024 * 1024;
 export const telegramUploadLimit = 50_000_000;
 
+export { replyBubbles } from "./reply-bubbles.js";
 export { draftPreview, embeddedMedia, richMarkdown, telegramMentions } from "./rich-messages.js";
 
 export function canSendPlainInstead(error: unknown) {

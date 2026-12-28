@@ -1,5 +1,6 @@
 import {
   canSendPlainInstead,
+  replyBubbles,
   richMarkdown,
   TelegramRequestError,
   telegramParts,
@@ -362,6 +363,62 @@ export async function messageAt(chat: Chat, id: string) {
   return page.messages.find((m) => m.id === id);
 }
 
+/** A reply keeps the layout it was first sent with, whatever the setting says later. */
+async function bubblesOf(chat: Chat, id: string, text: string) {
+  const sent = await chat.deps.prisma.telegramReceipt.findFirst({
+    where: {
+      routeId: chat.route.id,
+      OR: [{ key: `message:${id}:0` }, { key: { startsWith: `message:${id}:bubble:` } }],
+    },
+    select: { key: true },
+  });
+  if (sent ? !sent.key.includes(":bubble:") : !chat.client.splitReplies) return [text];
+  // Telegram allows about 20 messages a minute in a group, shared by all of its bots.
+  return replyBubbles(text, chat.route.groupId ? 4 : 10);
+}
+
+/** Send one text as a rich message, or as ordinary messages where Telegram refuses it. */
+async function deliverText(
+  chat: Chat,
+  id: string,
+  key: string,
+  body: string,
+  { rich, rows, silent, replyTo }: Pick<Card, "rich" | "rows" | "silent" | "replyTo">,
+) {
+  const markdown = rich && richMarkdown(body);
+  if (markdown && !(await receipt(chat, `${key}:1`))) {
+    try {
+      return await deliverCard(
+        chat,
+        `${key}:0`,
+        { text: markdown, rich: true, rows, silent, replyTo },
+        id,
+      );
+    } catch (error) {
+      if (!canSendPlainInstead(error)) throw error;
+    }
+  }
+  const parts = telegramParts(body);
+  let first: number | undefined;
+  for (const [i, part] of parts.entries()) {
+    const sent = await deliverCard(
+      chat,
+      `${key}:${i}`,
+      {
+        text: part.text,
+        plain: part.plain,
+        markdown: Boolean(part.parse_mode),
+        rows: i === parts.length - 1 ? rows : [],
+        silent: silent || i > 0,
+        replyTo: i === 0 ? replyTo : undefined,
+      },
+      id,
+    );
+    first ??= sent;
+  }
+  return first;
+}
+
 export async function renderMessage(chat: Chat, message: ThreadMessage, update = false) {
   if (message.blocks.some((b) => b.kind === "delivery")) return;
   const { route, client, t } = chat;
@@ -400,39 +457,31 @@ export async function renderMessage(chat: Chat, message: ThreadMessage, update =
       : undefined;
   let anchor = replyTo;
   if (text) {
-    const body = prefix ? `${prefix}\n\n${text}` : text;
-    const rich = role === "bot" && richMarkdown(body);
-    let richId: number | undefined;
-    if (rich && !(await receipt(chat, `message:${id}:1`))) {
-      try {
-        richId = await deliverCard(
-          chat,
-          `message:${id}:0`,
-          { text: rich, rich: true, rows: options.length ? [options] : [], silent, replyTo },
-          id,
-        );
-        anchor = richId;
-      } catch (error) {
-        if (!canSendPlainInstead(error)) throw error;
-      }
-    }
-    const parts = richId ? [] : telegramParts(body);
-    for (const [i, part] of parts.entries()) {
-      const key = `message:${id}:${i}`;
-      const rendered = await deliverCard(
-        chat,
-        key,
-        {
-          text: part.text,
-          plain: part.plain,
-          markdown: Boolean(part.parse_mode),
-          rows: i === parts.length - 1 && options.length ? [options] : [],
+    const bubbles = role === "bot" ? await bubblesOf(chat, id, text) : [];
+    if (bubbles.length > 1) {
+      for (const [i, bubble] of bubbles.entries()) {
+        const sent = await deliverText(chat, id, `message:${id}:bubble:${i}`, bubble, {
+          rich: true,
+          rows: i === bubbles.length - 1 && options.length ? [options] : [],
+          // One reply rings once.
           silent: silent || i > 0,
-          replyTo: i === 0 ? replyTo : undefined,
-        },
+          replyTo: i ? undefined : replyTo,
+        });
+        if (!i) anchor = sent;
+      }
+    } else {
+      anchor = await deliverText(
+        chat,
         id,
+        `message:${id}`,
+        prefix ? `${prefix}\n\n${text}` : text,
+        {
+          rich: role === "bot",
+          rows: options.length ? [options] : [],
+          silent,
+          replyTo,
+        },
       );
-      if (!i) anchor = rendered;
     }
   } else if (steps.length && client.detailed && !blocks.some((b) => b.kind === "ask")) {
     await deliverCard(

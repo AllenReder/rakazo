@@ -462,11 +462,13 @@ export async function perform(chat: Chat, action: Action, nonce: string, edit?: 
     case "language":
     case "mute":
     case "voice":
-    case "detail": {
+    case "detail":
+    case "splitReplies": {
       const updated = await deps.prisma.telegramClient.update({
         where: { id: client.id },
         data: {
           ...(command === "detail" ? { detailed: value === "true" } : {}),
+          ...(command === "splitReplies" ? { splitReplies: value === "true" } : {}),
           ...(command === "mute" ? { muted: value === "true" } : {}),
           ...(command === "voice" ? { voice: value } : {}),
           ...(command === "language" ? { language: value } : {}),
@@ -476,6 +478,7 @@ export async function perform(chat: Chat, action: Action, nonce: string, edit?: 
         language: updated.language,
         muted: updated.muted,
         detailed: updated.detailed,
+        splitReplies: updated.splitReplies,
         voice: updated.voice,
       });
       await show(settingsCard(chat));

@@ -109,6 +109,7 @@ async function status(
     ownerName,
     muted,
     detailed,
+    splitReplies,
     language,
     voice,
     ownerId,
@@ -123,6 +124,7 @@ async function status(
     username,
     muted,
     detailed,
+    splitReplies,
     language: language === "en" ? "en" : "zh",
     voice: voice === "always" || voice === "voice" ? voice : "off",
     ownerName: ownerId ? (ownerName ?? "Telegram") : null,
@@ -243,6 +245,7 @@ async function connect(
               voice: current?.voice,
               muted: current?.muted,
               detailed: current?.detailed,
+              splitReplies: current?.splitReplies,
             },
           });
         },
@@ -338,10 +341,10 @@ export function telegramClientRoutes({ deps, authed }: RouterContext) {
             if (action.kind === "approve" && head) {
               updated = await approve(deps, client, head, action.code);
             } else if (action.kind === "preferences") {
-              const { language, voice, muted, detailed } = action;
+              const { language, voice, muted, detailed, splitReplies } = action;
               updated = await prisma.telegramClient.update({
                 where: { id: clientId },
-                data: { language, voice, muted, detailed },
+                data: { language, voice, muted, detailed, splitReplies },
               });
             } else if (action.kind === "unlinkGroup") {
               const removed = await prisma.telegramRoute.deleteMany({
