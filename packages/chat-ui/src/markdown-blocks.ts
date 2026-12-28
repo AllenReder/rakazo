@@ -4,7 +4,7 @@ import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import type { PluggableList } from "unified";
 import { unified } from "unified";
-import { chatMathSyntax } from "./markdown-math";
+import { chatMathSyntax } from "./markdown-math.js";
 
 export const remarkPlugins: PluggableList = [remarkGfm, ...chatMathSyntax, remarkBreaks];
 export const blockParser = unified().use(remarkParse).use(remarkPlugins);

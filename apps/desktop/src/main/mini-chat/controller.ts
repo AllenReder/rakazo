@@ -29,6 +29,7 @@ type Options = {
   anchor: () => MenuAnchor | undefined;
   reveal: (botId: string) => void;
   previewSource: () => "page" | "background" | undefined;
+  splitReplies: () => boolean;
   coverTray: (covered: boolean) => void;
   changed: () => void;
   failed: () => void;
@@ -58,7 +59,8 @@ export function createMiniChat(options: Options) {
     streamReplies: boolean,
     notificationSounds: boolean,
   ) {
-    const scope = { session, userId, spaceId, streamReplies };
+    const splitReplies = options.splitReplies();
+    const scope = { session, userId, spaceId, streamReplies, splitReplies };
     const rpc = createMiniRpc(options.origin, options.fetch, spaceId, userId);
     return { scope, rpc, notificationSounds, pages: miniChatPages(rpc.threads, scope, write) };
   }
@@ -401,6 +403,11 @@ export function createMiniChat(options: Options) {
       refresh();
     },
     showRoster,
+    splitRepliesChanged() {
+      if (!account) return;
+      account.scope.splitReplies = options.splitReplies();
+      selection?.preferencesChanged();
+    },
     toggle() {
       const anchor = options.anchor();
       return !!anchor && write({ type: "toggle", session, anchor });

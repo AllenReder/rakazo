@@ -14,7 +14,13 @@ import type { MiniChatPreferences } from "./preferences.js";
 import { readMiniChatPreferences, writeMiniChatPreference } from "./preferences.js";
 import type { MenuAnchor } from "./protocol.js";
 
-type Target = { origin: string; session: Session; spaceId: string | null; page?: WebContents };
+type Target = {
+  origin: string;
+  session: Session;
+  spaceId: string | null;
+  splitReplies: boolean;
+  page?: WebContents;
+};
 type Connection = {
   target: Target;
   client?: ReturnType<typeof createMiniChat>;
@@ -131,6 +137,7 @@ export function installMiniChat(tray: Tray) {
           if (ownsTarget()) tray.openBot(botId, origin);
         },
         previewSource,
+        splitReplies: () => target.splitReplies,
         coverTray: tray.coverTray,
         changed() {
           if (connection === owner) tray.refreshMenu();
@@ -141,13 +148,19 @@ export function installMiniChat(tray: Tray) {
     });
   }
 
-  handleIpc("desktop.miniChat.space", ({ sender: page }, spaceId) => {
+  handleIpc("desktop.miniChat.space", ({ sender: page }, spaceId, splitReplies) => {
     if (
-      spaceId !== null &&
-      (typeof spaceId !== "string" || !/^[a-zA-Z0-9_-]{1,256}$/.test(spaceId))
+      typeof splitReplies !== "boolean" ||
+      (spaceId !== null && (typeof spaceId !== "string" || !/^[a-zA-Z0-9_-]{1,256}$/.test(spaceId)))
     )
       return;
-    if (pages.get(page)?.spaceId === spaceId) return;
+    const known = pages.get(page);
+    if (known?.spaceId === spaceId) {
+      if (known.splitReplies === splitReplies) return;
+      known.splitReplies = splitReplies;
+      if (connection?.target === known) connection.client?.splitRepliesChanged();
+      return;
+    }
     if (!pages.has(page)) {
       const clear = () => {
         // A later document in the same WebContents will report its own Space.
@@ -166,6 +179,7 @@ export function installMiniChat(tray: Tray) {
       page,
       session: page.session,
       spaceId,
+      splitReplies,
       origin: new URL(page.mainFrame.url).origin,
     });
     tray.refreshMenu();

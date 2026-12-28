@@ -1,18 +1,10 @@
 import { droppedTableHtmlText } from "@rakazo/contracts";
+import type { HastNode } from "./hast-node";
 import type { MarkdownCopy } from "./markdown-copy";
 import { defaultMarkdownCopy } from "./markdown-copy";
 import { tableTextDirection } from "./text-direction";
 
-/** Structural hast subset — avoids a direct @types/hast dependency. */
-export interface HastNode {
-  type?: string;
-  tagName?: string;
-  value?: string;
-  properties?: Record<string, unknown>;
-  /** Source offsets supplied by the markdown parser, when available. */
-  position?: { start?: { offset?: number }; end?: { offset?: number } };
-  children?: HastNode[];
-}
+export type { HastNode };
 
 export type TableAlign = "left" | "center" | "right" | null;
 

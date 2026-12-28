@@ -36,6 +36,8 @@ const message = z.object({
   id,
   seq: seq.optional(),
   text: z.string().max(miniTranscriptBytes),
+  // UTF-16 offsets in text where each bubble after the first starts.
+  splits: z.array(seq).optional(),
   outgoing: z.boolean(),
   images: z.array(id).max(miniImageMaxCount).optional(),
   overflow: z.literal(true).optional(),

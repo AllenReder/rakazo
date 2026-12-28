@@ -2,7 +2,7 @@ import type { CompileContext, Extension as MarkdownExtension } from "mdast-util-
 import type { Code, Extension, State, Token } from "micromark-util-types";
 import remarkMath from "remark-math";
 import type { PluggableList, Plugin } from "unified";
-import type { HastNode } from "./table-utils";
+import type { HastNode } from "./hast-node.js";
 
 declare module "micromark-util-types" {
   interface TokenTypeMap {

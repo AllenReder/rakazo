@@ -14,6 +14,7 @@
     "./hooks": "./src/hooks.ts",
     "./image-markup": "./src/use-image-markup.ts",
     "./in-person-meeting": "./src/in-person-meeting.ts",
+    "./markdown-blocks": "./src/markdown-blocks.ts",
     "./mermaid": "./src/mermaid.ts",
     "./model-discovery": "./src/use-compatible-model-discovery.ts",
     "./native": "./src/markdown.native.tsx",

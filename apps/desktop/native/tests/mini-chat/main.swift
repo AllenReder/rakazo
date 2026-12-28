@@ -73,6 +73,14 @@ for step in 0...100 {
   }
 }
 
+// Offsets count UTF-16 units, and the blank line between two bubbles is dropped.
+let reply = "Hi 🌍\r\n \r\n  indented\n\nEnd"
+let starts = ["  indented", "End"].map { reply.range(of: $0)!.lowerBound.utf16Offset(in: reply) }
+precondition(
+  Message(id: "split", text: reply, outgoing: false, splits: starts).bubbles
+    == ["Hi 🌍", "  indented", "End"])
+precondition(Message(id: "whole", text: reply, outgoing: false).bubbles == [reply])
+
 func snapshot(_ seq: Int) -> Transcript {
   Transcript(
     botId: bots[1].id, threadId: "second-chat",

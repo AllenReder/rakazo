@@ -38,6 +38,21 @@ struct Message: Decodable, Identifiable, Equatable {
   var images: [String]?
   var overflow: Bool?
   var seq: Int?
+  // UTF-16 offsets where each bubble after the first starts.
+  var splits: [Int]?
+
+  var bubbles: [String] {
+    guard let splits else { return [text] }
+    let units = text.utf16
+    let edges = [0] + splits + [units.count]
+    return zip(edges, edges.dropFirst()).map { start, end in
+      let piece = text[
+        units.index(units.startIndex, offsetBy: start)..<units.index(
+          units.startIndex, offsetBy: end)]
+      // The gap between two bubbles replaces the blank line.
+      return piece.lastIndex { !$0.isWhitespace }.map { String(piece[...$0]) } ?? ""
+    }
+  }
 
   func attachments(in key: ConversationKey) -> [ImageKey] {
     (images ?? []).map {

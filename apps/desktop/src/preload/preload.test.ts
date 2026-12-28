@@ -64,22 +64,37 @@ describe("menu bar chat preload", () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
-  it("reports only the selected Space on first load, same-page switches, storage changes and clear", () => {
+  it("reports only the Space and reply bubbles on first load, same-page changes, storage changes and clear", () => {
     const { page, getItem, invoke, bridge } = fixture("darwin", ["--rakazo-mini-chat"], "http:");
+    const saved: Record<string, string> = {};
+    getItem.mockImplementation((key) => saved[key] ?? null);
     expect(bridge.previewReply).toBeTypeOf("function");
     page.dispatchEvent(new Event("DOMContentLoaded"));
-    getItem.mockReturnValue("space-a");
+    saved["rakazo:space-id"] = "space-a";
     page.dispatchEvent(new Event("rakazo:space-selected"));
     const storage = (key: string | null) =>
       page.dispatchEvent(Object.assign(new Event("storage"), { key }));
     storage("unrelated");
-    getItem.mockReturnValue("space-b");
+    saved["rakazo:space-id"] = "space-b";
     storage("rakazo:space-id");
-    getItem.mockReturnValue(null);
+    saved["rakazo.splitReplyBubbles"] = "on";
+    page.dispatchEvent(new Event("rakazo:split-replies"));
+    saved["rakazo.splitReplyBubbles"] = "off";
+    storage("rakazo.splitReplyBubbles");
+    delete saved["rakazo:space-id"];
     storage(null);
-    expect(getItem.mock.calls.map(([key]) => key)).toEqual(Array(4).fill("rakazo:space-id"));
+    expect(new Set(getItem.mock.calls.map(([key]) => key))).toEqual(
+      new Set(["rakazo:space-id", "rakazo.splitReplyBubbles"]),
+    );
     expect(invoke.mock.calls).toEqual(
-      [null, "space-a", "space-b", null].map((id) => ["desktop.miniChat.space", id]),
+      [
+        [null, false],
+        ["space-a", false],
+        ["space-b", false],
+        ["space-b", true],
+        ["space-b", false],
+        [null, false],
+      ].map((state) => ["desktop.miniChat.space", ...state]),
     );
   });
 });

@@ -12,6 +12,7 @@ const target = {
   spaceId: "space",
   userId: "me",
   streamReplies: true,
+  splitReplies: false,
   botId: "a",
   threadId: "thread-a",
 };

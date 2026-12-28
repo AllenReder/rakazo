@@ -120,8 +120,7 @@ private struct PreviewPage: View {
             }
           }
           if !text.isEmpty {
-            Text(verbatim: text)
-              .modifier(MessageBubble(outgoing: outgoing))
+            MessageBubbles(texts: message?.bubbles ?? [text], outgoing: outgoing)
               .anchorPreference(key: BubbleBounds.self, value: .bounds) {
                 .init(preview: active ? $0 : nil)
               }
@@ -189,8 +188,10 @@ struct TravelingBubble: View {
         let target = bounds.message.map { geometry[$0] }
         let frame = flight.bubbleFrame(from: source, to: target)
         let preview = chat.preview(for: chat.active)
-        Text(verbatim: preview.text)
-          .modifier(MessageBubble(outgoing: preview.message?.outgoing == true))
+        MessageBubbles(
+          texts: preview.message?.bubbles ?? [preview.text],
+          outgoing: preview.message?.outgoing == true
+        )
           .frame(width: frame.width, alignment: .leading)
           .frame(height: frame.height, alignment: .topLeading)
           .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))

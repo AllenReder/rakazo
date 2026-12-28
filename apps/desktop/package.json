@@ -29,6 +29,7 @@
     "@orpc/contract": "1.17.4",
     "@playwright/test": "1.66.0",
     "@rakazo/adapters": "workspace:*",
+    "@rakazo/chat-ui": "workspace:*",
     "@rakazo/contracts": "workspace:*",
     "@rakazo/core": "workspace:*",
     "@rakazo/logging": "workspace:*",

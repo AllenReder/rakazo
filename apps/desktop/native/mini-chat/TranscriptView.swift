@@ -193,9 +193,8 @@ private struct MessageRow: View {
       if message.overflow == true {
         Button(chat.labels.open) { chat.open() }.buttonStyle(.glass)
       } else if !message.text.isEmpty {
-        let text = Text(verbatim: message.text)
+        let text = MessageBubbles(texts: message.bubbles, outgoing: message.outgoing)
           .textSelection(.enabled)
-          .modifier(MessageBubble(outgoing: message.outgoing))
         if moving || departure != nil {
           text.anchorPreference(key: BubbleBounds.self, value: .bounds) {
             .init(message: moving ? $0 : nil, outgoing: departure != nil ? $0 : nil)
@@ -224,12 +223,30 @@ struct BubbleText: ViewModifier {
   }
 }
 
+struct MessageBubbles: View {
+  let texts: [String]
+  let outgoing: Bool
+
+  var body: some View {
+    VStack(alignment: outgoing ? .trailing : .leading, spacing: 4) {
+      ForEach(Array(texts.enumerated()), id: \.offset) { index, text in
+        Text(verbatim: text)
+          .modifier(
+            MessageBubble(
+              outgoing: outgoing, joinsAbove: index > 0, joinsBelow: index < texts.count - 1))
+      }
+    }
+  }
+}
+
 struct MessageBubble: ViewModifier {
   static let width: CGFloat = 255
   static let horizontal: CGFloat = 13
   static let vertical: CGFloat = 9
   static let fill = Color.primary.opacity(0.93)
   let outgoing: Bool
+  var joinsAbove = false
+  var joinsBelow = false
   @Environment(\.colorScheme) private var scheme
 
   func body(content: Content) -> some View {
@@ -238,7 +255,9 @@ struct MessageBubble: ViewModifier {
       .padding(.vertical, Self.vertical)
       .padding(.horizontal, Self.horizontal)
       .background {
-        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        let shape = UnevenRoundedRectangle(
+          topLeadingRadius: joinsAbove ? 6 : 18, bottomLeadingRadius: joinsBelow ? 6 : 18,
+          bottomTrailingRadius: 18, topTrailingRadius: 18, style: .continuous)
         if outgoing {
           shape.fill(Self.fill)
         } else {

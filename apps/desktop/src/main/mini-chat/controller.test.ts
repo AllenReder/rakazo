@@ -55,6 +55,7 @@ async function connect({ spaceId = "design", streamReplies = false, paused = fal
     async (id) => bots.find((b) => b.id === id)!.threadId,
   );
   let previewSource: "page" | "background" | undefined;
+  let splitReplies = false;
   let notifications!: ReadableStreamDefaultController<Uint8Array>;
   let threadEvents!: ReadableStreamDefaultController<Uint8Array>;
   const send = vi.fn<() => Promise<number>>();
@@ -66,6 +67,7 @@ async function connect({ spaceId = "design", streamReplies = false, paused = fal
     failed,
     reveal,
     previewSource: () => previewSource,
+    splitReplies: () => splitReplies,
     coverTray,
     start(input, fail) {
       receive = input;
@@ -204,6 +206,10 @@ async function connect({ spaceId = "design", streamReplies = false, paused = fal
       if (Array.isArray(next)) bots = next;
       this.frame({ type: "roster" });
       return flush();
+    },
+    setSplitReplies(enabled: boolean) {
+      splitReplies = enabled;
+      chat.splitRepliesChanged();
     },
     set previewSource(source: typeof previewSource) {
       previewSource = source;
@@ -620,6 +626,28 @@ it("sends only the changing reply until an edit or a new selection invalidates t
     [undefined, ["Edited"]],
     [undefined, ["Edited"]],
   ]);
+});
+
+it("splits only bot replies at blank lines and follows the setting while a chat is open", async () => {
+  const f = await readyPanel();
+  const text = "Two ideas:\n\n- Rome\n\n- Oslo\n\nWhich one? 🌍\n\nTell me.";
+  const messages = [
+    { ...textMessage(3, "Mine\n\nstays whole"), role: "user", author: { id: "viewer" } },
+    textMessage(4, text),
+  ];
+  f.nextPage.set("a", snapshot(studio, { cursor: 4, messages }));
+  f.action({ type: "select", ...studio });
+  await flush();
+  f.setSplitReplies(true);
+  f.setSplitReplies(false);
+  const starts = ["- Rome", "Which one?", "Tell me."].map((line) => text.indexOf(line));
+  const pages = f.updates("thread");
+  expect(pages.map((page) => page.messages.map((row) => row.splits))).toEqual([
+    [undefined, undefined],
+    [starts],
+    [undefined],
+  ]);
+  expect(pages.map((page) => page.messages.at(-1)?.text)).toEqual([text, text, text]);
 });
 
 it("distinguishes a retryable pagination error from loss of access to the chat", async () => {

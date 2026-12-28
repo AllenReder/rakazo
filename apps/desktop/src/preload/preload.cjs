@@ -46,21 +46,25 @@ const miniChat =
   ["https:", "http:"].includes(window.location?.protocol);
 if (miniChat) {
   const spaceKey = "rakazo:space-id";
-  const reportSpace = () => {
+  const splitKey = "rakazo.splitReplyBubbles";
+  const report = () => {
     let spaceId = null;
+    let splitReplies = false;
     try {
       spaceId = window.localStorage.getItem(spaceKey);
+      splitReplies = window.localStorage.getItem(splitKey) === "on";
     } catch {
       // Storage may be disabled, just as in the web app's selectedSpaceId().
     }
-    void ipcRenderer.invoke("desktop.miniChat.space", spaceId).catch(() => {
+    void ipcRenderer.invoke("desktop.miniChat.space", spaceId, splitReplies).catch(() => {
       // If the new Space could not be bound, keep its notifications in the page.
     });
   };
-  window.addEventListener("DOMContentLoaded", reportSpace, { once: true });
-  window.addEventListener("rakazo:space-selected", reportSpace);
+  window.addEventListener("DOMContentLoaded", report, { once: true });
+  window.addEventListener("rakazo:space-selected", report);
+  window.addEventListener("rakazo:split-replies", report);
   window.addEventListener("storage", (event) => {
-    if (event.key === spaceKey || event.key === null) reportSpace();
+    if ([spaceKey, splitKey, null].includes(event.key)) report();
   });
 }
 

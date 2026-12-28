@@ -15,8 +15,7 @@ import {
 } from "@rakazo/core";
 import type { MiniChatAction, MiniChatUpdate } from "./protocol.js";
 import { readThread } from "./rpc.js";
-import type { RowCache } from "./transcript.js";
-import { miniTranscript } from "./transcript.js";
+import { createRowCache, miniTranscript } from "./transcript.js";
 
 export type MiniRpc = Pick<
   ContractRouterClient<AppContract>["threads"],
@@ -26,7 +25,13 @@ type ThreadUpdate = Extract<MiniChatUpdate, { type: "thread" }>;
 type ImageRequest = Extract<MiniChatAction, { type: "image" }>;
 type ImageUpdate = Extract<MiniChatUpdate, { type: "image" }>;
 type Row = ThreadUpdate["messages"][number];
-type Scope = { session: string; userId: string; spaceId: string; streamReplies: boolean };
+type Scope = {
+  session: string;
+  userId: string;
+  spaceId: string;
+  streamReplies: boolean;
+  splitReplies: boolean;
+};
 type Target = { scope: Scope; botId: string; threadId: string };
 
 function belongsToThread(page: ThreadMessagePage, threadId: string) {
@@ -227,7 +232,7 @@ export function followMiniChat(
   const { session, spaceId } = scope;
   const lifetime = new AbortController();
   const signal: AbortSignal = lifetime.signal;
-  const cache: RowCache = new WeakMap();
+  let cache = createRowCache();
   let firstRead: Promise<ThreadSnapshot> | undefined = initial;
   let snapshot: ThreadSnapshot | null = null;
   let last: ThreadUpdate | undefined;
@@ -340,6 +345,7 @@ export function followMiniChat(
     threadId,
     signal,
     preferencesChanged() {
+      cache = createRowCache();
       commit(snapshot);
     },
     get current() {

@@ -1,4 +1,5 @@
 import { toUSVString } from "node:util";
+import { splitSource } from "@rakazo/chat-ui/markdown-blocks";
 import type { ThreadMessage, ThreadSnapshot } from "@rakazo/contracts";
 import { isAttachmentImageMimeType, visibleTranscriptBlock } from "@rakazo/contracts";
 import {
@@ -22,9 +23,21 @@ import type { MiniChatUpdate } from "./protocol.js";
 import { miniImageMaxCount, miniTranscriptBytes, miniTranscriptRows } from "./protocol.js";
 
 type Row = Extract<MiniChatUpdate, { type: "thread" }>["messages"][number];
-export type RowCache = WeakMap<ThreadMessage, { row: Row; bytes: number }>;
+type Split = ReturnType<typeof splitSource>;
+/** Rows by message, and the last split so a growing reply parses only its end. */
+type RowCache = {
+  rows: WeakMap<ThreadMessage, { row: Row; bytes: number }>;
+  split?: Split;
+};
+export const createRowCache = (): RowCache => ({ rows: new WeakMap() });
 
-function miniRow(message: ThreadMessage, userId: string): Row | undefined {
+function bubbleStarts(text: string, cache?: RowCache) {
+  const split = splitSource(text, "bubbles", cache?.split);
+  if (cache) cache.split = split;
+  return split.blocks.slice(1).map((block) => block.start);
+}
+
+function miniRow(message: ThreadMessage, { userId, splitReplies, cache }: Viewer): Row | undefined {
   if (message.role === "system") return;
   const images = new Set<string>();
   const lines: string[] = [];
@@ -73,22 +86,29 @@ function miniRow(message: ThreadMessage, userId: string): Row | undefined {
     !outgoing && message.role === "user"
       ? (channelMessageSender(message.blocks) ?? message.author?.name)
       : undefined;
+  const text = toUSVString([name, body].filter(Boolean).join(": "));
+  const splits = splitReplies && message.role === "bot" ? bubbleStarts(text, cache) : [];
   return {
     id: message.id,
-    text: toUSVString([name, body].filter(Boolean).join(": ")),
+    text,
+    ...(splits.length && { splits }),
     outgoing,
     ...(outgoing && !isLiveMessage(message) && { seq: message.seq }),
     ...(images.size && { images: [...images] }),
   };
 }
 
-type Viewer = { userId: string; streamReplies: boolean; cache?: RowCache; neighbor?: boolean };
+type Viewer = {
+  userId: string;
+  streamReplies: boolean;
+  splitReplies: boolean;
+  cache?: RowCache;
+  neighbor?: boolean;
+};
 
 /** Live updates reuse measured rows. One-shot previews never retain a transcript. */
-export function miniTranscript(
-  source: ThreadSnapshot,
-  { userId, streamReplies, cache, neighbor }: Viewer,
-) {
+export function miniTranscript(source: ThreadSnapshot, viewer: Viewer) {
+  const { streamReplies, cache, neighbor } = viewer;
   const snapshot = withLiveStreamingProgress(source, streamReplies)!;
   const messages: Row[] = [];
   const displayed: ThreadMessage[] = [];
@@ -100,14 +120,14 @@ export function miniTranscript(
   let hasMore = snapshot.olderCursor !== null;
   for (let i = visible.length - 1; i >= 0; i--) {
     const message = visible[i]!;
-    let item = cache?.get(message);
+    let item = cache?.rows.get(message);
     if (!item) {
-      const row = miniRow(message, userId);
+      const row = miniRow(message, viewer);
       if (!row) continue;
       const bytes =
         row.text.length > capacity ? capacity + 1 : Buffer.byteLength(JSON.stringify(row)) + 1;
       item = { row, bytes };
-      cache?.set(message, item);
+      cache?.rows.set(message, item);
     }
     budget -= item.bytes;
     if (budget < 0 || (messages.length === miniTranscriptRows - 1 && i > 0)) {

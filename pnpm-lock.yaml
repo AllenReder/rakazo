@@ -405,6 +405,9 @@ importers:
       '@rakazo/adapters':
         specifier: workspace:*
         version: link:../../packages/adapters
+      '@rakazo/chat-ui':
+        specifier: workspace:*
+        version: link:../../packages/chat-ui
       '@rakazo/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
