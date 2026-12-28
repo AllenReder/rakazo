@@ -15,11 +15,14 @@ export function draftId(runId: string) {
   return (createHash("sha256").update(runId).digest().readUInt32BE(0) % 2147483646) + 1;
 }
 
-export function formatSteps(steps: Extract<MessageBlock, { kind: "steps" }>["steps"]) {
+export function formatSteps(
+  steps: Extract<MessageBlock, { kind: "steps" }>["steps"],
+  noteLimit = 200,
+) {
   return steps
     .map((s) => {
       const mark = s.outcomes?.failed ? "✗" : s.outcomes?.stopped ? "■" : "✓";
-      return `${mark} ${s.label}${s.count > 1 ? ` × ${s.count}` : ""}${s.note ? `\n  ${compact(s.note, 200)}` : ""}`;
+      return `${mark} ${s.label}${s.count > 1 ? ` × ${s.count}` : ""}${s.note ? `\n  ${compact(s.note, noteLimit)}` : ""}`;
     })
     .join("\n");
 }
@@ -28,7 +31,7 @@ function progressText(blocks: readonly MessageBlock[], detailed: boolean) {
   const lines: string[] = [];
   for (const b of blocks) {
     if (b.kind === "text" || (b.kind === "progress" && (b.shown || b.activity))) lines.push(b.text);
-    if (b.kind === "steps" && detailed) lines.push(formatSteps(b.steps.slice(-6)));
+    if (b.kind === "steps" && detailed) lines.push(formatSteps(b.steps));
     if (b.kind === "progress" && detailed && b.pendingToolNames?.length)
       lines.push(humanizeToolName(b.pendingToolNames.at(-1)!));
   }

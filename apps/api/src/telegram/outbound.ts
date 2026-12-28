@@ -11,6 +11,7 @@ import { bestEffort, getLogger } from "@rakazo/logging";
 import { button, deliverCard, openButton, receipt, remember } from "./cards.js";
 import type { Route } from "./connections.js";
 import { deliveryFor } from "./delivery.js";
+import { runFailure } from "./failure.js";
 import { guardGroup, pauseGroup, senderFor } from "./groups.js";
 import { LiveProgress, settleProgress } from "./progress.js";
 import { messageAt, renderMessage, requestCard } from "./render.js";
@@ -194,13 +195,15 @@ async function present(chat: Chat, event: ProductEvent, live: Map<string, LivePr
       );
     if (failed) {
       const retry = event.payload.retryable === true;
+      const { reason, fix } = runFailure(sender, event.payload.error);
       await deliverCard(sender, working ? `work:${runId}` : `failure:${runId}`, {
-        text: summary,
+        text: [summary, reason].filter(Boolean).join("\n\n"),
         rows: [
           [
             ...(retry ? [button(t("重试", "Retry"), "retry", { run: runId })] : []),
-            ...openButton(sender, t("查看原因", "View details")),
+            ...openButton(sender, t("查看详情", "View details")),
           ],
+          fix,
         ],
       });
     } else if (working) await settleProgress(sender, runId, summary);

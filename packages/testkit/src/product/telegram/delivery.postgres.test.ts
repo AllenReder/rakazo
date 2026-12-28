@@ -1,3 +1,4 @@
+import { normalizeRunError } from "@rakazo/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { asSystem } from "../../system-db.js";
 import { dm, owner, telegramFixture, user, wait } from "./fixture.js";
@@ -804,6 +805,14 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("Telegram delivery", () => {
         return state.run!.id;
       }, wait);
     expect(await failed()).toBe(sent.runId);
+    const reason = normalizeRunError((await rpc("threads/get", { botId })).run!.error!).summary;
+    await vi.waitFor(
+      () =>
+        expect(telegram.requests).toContainEqual(
+          expect.objectContaining({ text: `Task failed\n\n${reason}` }),
+        ),
+      wait,
+    );
     const start = telegram.requests.length;
     telegram.add({ message: dm("/status", 820) });
     await received();
@@ -814,6 +823,7 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("Telegram delivery", () => {
           r.method === "sendMessage" &&
           r.reply_markup?.inline_keyboard?.flat().some((b) => b.text === "Refresh"),
       );
+    expect(card?.text).toContain(reason);
     const data = card?.reply_markup?.inline_keyboard[0]?.[0]?.callback_data;
     expect(data).toBeTruthy();
     const retry = (id: string) =>

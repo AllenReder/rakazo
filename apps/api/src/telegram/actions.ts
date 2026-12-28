@@ -1,4 +1,5 @@
 import { stopThreadRuns } from "@rakazo/adapters";
+import { telegramParts } from "@rakazo/adapters/telegram-client";
 import {
   answerableAskMessageIds,
   askSelection,
@@ -16,7 +17,7 @@ import { settingsChanged } from "./connections.js";
 import { downloadFile, files, fileVersions } from "./files.js";
 import { requestGroup } from "./group-picker.js";
 import { bindGroup, createGroup, groupMenu, guardGroup, linkedGroupCard } from "./groups.js";
-import { history, historyItem, search } from "./history.js";
+import { history, historyItem, search, textPages } from "./history.js";
 import { speak } from "./media.js";
 import {
   back,
@@ -281,12 +282,24 @@ export async function perform(chat: Chat, action: Action, nonce: string, edit?: 
     const message = await messageAt(chat, id);
     if (!message) throw new IsolationError();
     const steps = message.blocks.flatMap((b) => (b.kind === "steps" ? b.steps : []));
-    return showCard(chat, {
-      text: compact(formatSteps(steps) || t("已完成", "Completed"), 4000),
-      rows: [openButton(chat, t("完整执行记录", "Full activity"), `message:${id}`)],
-      replyTo: edit,
-      silent: true,
-    });
+    const parts = telegramParts(formatSteps(steps, Infinity) || t("已完成", "Completed"));
+    const page = Math.min(action.page ?? 0, parts.length - 1);
+    const part = parts[page]!;
+    return showCard(
+      chat,
+      {
+        text: part.text,
+        plain: part.plain,
+        markdown: Boolean(part.parse_mode),
+        rows: [
+          textPages(chat, "progress", id, page, parts.length),
+          openButton(chat, t("在应用中查看", "View in the app"), `message:${id}`),
+        ],
+        replyTo: edit,
+        silent: true,
+      },
+      action.page === undefined ? undefined : edit,
+    );
   }
   if (command === "listen" && id) {
     const message = await messageAt(chat, id);

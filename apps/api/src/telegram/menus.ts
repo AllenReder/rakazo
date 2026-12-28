@@ -14,6 +14,7 @@ import { menu, miniAppUrl } from "./bot-menu.js";
 import type { Action, Button, Card, Command } from "./cards.js";
 import { button, openButton, showCard } from "./cards.js";
 import { runDelivery } from "./delivery.js";
+import { runFailure } from "./failure.js";
 import type { Chat } from "./session.js";
 import { compact } from "./session.js";
 
@@ -258,7 +259,10 @@ export async function statusCard(
       run.status === "running" && run.startedAt
         ? formatCompactDuration(Date.now() - Date.parse(run.startedAt))
         : null;
-    return [name, status, duration].filter(Boolean).join(" · ");
+    const reason = run.status === "failed" ? runFailure(chat, run.error).reason : "";
+    return [[name, status, duration].filter(Boolean).join(" · "), reason]
+      .filter(Boolean)
+      .join("\n");
   });
   return {
     text: lines.join("\n") || t("当前没有运行中的任务。", "Nothing is running."),

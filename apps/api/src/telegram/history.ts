@@ -108,6 +108,27 @@ export async function search(chat: Chat, query?: string, edit?: number) {
   );
 }
 
+/** Page buttons for one long text. Every page edits the same message. */
+export function textPages(
+  { t }: Chat,
+  command: "chat" | "progress",
+  id: string,
+  page: number,
+  total: number,
+): Button[] {
+  return [
+    ...(page > 0 ? [button(t("‹ 上一段", "‹ Previous"), command, { id, page: page - 1 })] : []),
+    ...(page + 1 < total
+      ? [
+          button(t(`下一段 · ${page + 2}/${total} ›`, `Next · ${page + 2}/${total} ›`), command, {
+            id,
+            page: page + 1,
+          }),
+        ]
+      : []),
+  ];
+}
+
 export async function historyItem(chat: Chat, action: Action, edit?: number) {
   const { id, page, value, command } = action;
   const { rpc, t, target } = chat;
@@ -133,18 +154,8 @@ export async function historyItem(chat: Chat, action: Action, edit?: number) {
   const index = Math.min(page ?? 0, parts.length - 1);
   const part = parts[index];
   if (!part) throw new IsolationError();
-  const pages: Button[] = [];
-  if (index > 0) pages.push(button(t("‹ 上一段", "‹ Previous"), "chat", { id, page: index - 1 }));
-  if (index + 1 < parts.length)
-    pages.push(
-      button(
-        t(`下一段 · ${index + 2}/${parts.length} ›`, `Next · ${index + 2}/${parts.length} ›`),
-        "chat",
-        { id, page: index + 1 },
-      ),
-    );
   const rows: Button[][] = [
-    pages,
+    textPages(chat, "chat", id, index, parts.length),
     ...files.map((f) => [button(`📎 ${f.name}`, "attachment", { id, value: f.artifactId })]),
   ];
   if (message.blocks.some((b) => b.kind === "steps" && b.steps.length))

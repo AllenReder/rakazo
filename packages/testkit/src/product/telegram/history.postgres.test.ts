@@ -124,6 +124,12 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("Telegram history", () => {
       role: "bot",
       blocks: [
         { kind: "text", text: `A long note ${"chapter ".repeat(560)}final paragraph` },
+        {
+          kind: "steps",
+          steps: [
+            { label: "Read notes", count: 1, note: `First ${"detail ".repeat(700)}last detail` },
+          ],
+        },
         { kind: "file", artifactId: file.id, name, mimeType, size: bytes.length },
       ],
     });
@@ -138,6 +144,14 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("Telegram history", () => {
       method: "editMessageText",
       message_id: page!.message_id,
       text: expect.stringContaining("final paragraph"),
+    });
+    const [activity] = await press(last!, (l) => l === "Activity");
+    expect(activity).toMatchObject({ method: "sendMessage" });
+    const [rest] = await press(activity!, (l) => l.includes("2/2"));
+    expect(rest).toMatchObject({
+      method: "editMessageText",
+      message_id: activity!.message_id,
+      text: expect.stringContaining("last detail"),
     });
     await press(last!, (l) => l.includes(name));
     expect(telegram.uploads).toEqual([
