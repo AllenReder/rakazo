@@ -17198,6 +17198,14 @@ msgstr "Speech recognition fell behind. Restart Live to use the microphone again
 msgid "Spending limit"
 msgstr "Spending limit"
 
+#: apps/mobile/app/(settings)/general.tsx
+#: apps/mobile/components/bots/telegram-settings.tsx
+#: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
+#: apps/web/src/pages/settings/settings-search.ts
+#: apps/web/src/telegram/TelegramSettings.tsx
+msgid "Split bot replies into bubbles"
+msgstr "Split bot replies into bubbles"
+
 #: apps/web/src/pages/space/Mail.tsx
 msgid "Split view"
 msgstr "Split view"
