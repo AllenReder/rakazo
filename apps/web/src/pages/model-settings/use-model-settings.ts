@@ -21,13 +21,14 @@ import {
 import { fetchFresh } from "@rakazo/core/query";
 import { modelDisconnectWarning } from "@rakazo/i18n/model-disconnect";
 import { localizeModelEntry } from "@rakazo/i18n/model-provider";
+import { bestEffort } from "@rakazo/logging/best-effort";
 import { toast } from "@rakazo/ui-web";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useCopyText } from "../../lib/copy-text";
 import type { ModelCatalogEntry } from "../../lib/models/model-auth";
 import { useModelOAuthSignIn } from "../../lib/models/use-model-oauth-signin";
-import { analyticsSurface } from "../../lib/platform/desktop";
+import { analyticsSurface, desktopBridge } from "../../lib/platform/desktop";
 import { useSpaceQueries } from "../../lib/query/query";
 import { useSpaceRpc } from "../../lib/query/space-rpc";
 import { errorText } from "../../lib/query/user-error";
@@ -126,7 +127,18 @@ export function useModelSettings(onClose: () => void, scope: SettingsScope) {
   );
   // A cached list paints at once but may predate a change, such as an expired sign-in.
   const [refreshed, setRefreshed] = useState(false);
-  const [pending, setPending] = useState<"connect" | "settings" | "disconnect" | null>(null);
+  const desktopAttempt = useRef<AbortController | null>(null);
+
+  function cancelDesktopAttempt() {
+    if (!desktopAttempt.current) return;
+    desktopAttempt.current.abort();
+    desktopAttempt.current = null;
+    setPending(null);
+    void bestEffort("cancel desktop model sign-in", desktopBridge()?.oauth.cancelModel?.());
+  }
+  const [pending, setPending] = useState<"connect" | "settings" | "disconnect" | "desktop" | null>(
+    null,
+  );
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const refreshRevisionRef = useRef(0);
   const selectionRevisionRef = useRef(0);
@@ -257,6 +269,7 @@ export function useModelSettings(onClose: () => void, scope: SettingsScope) {
         setRefreshed(true);
       });
     return () => {
+      cancelDesktopAttempt();
       refreshRevisionRef.current += 1;
       modelProbe.invalidate();
     };
@@ -313,7 +326,9 @@ export function useModelSettings(onClose: () => void, scope: SettingsScope) {
   // Space still bills the host while this provider matches; model id alone is not credentials.
   const usingServerCredentials = provider === me?.hostCredentialProvider;
   const acceptsKey = selected?.auth !== "oauth" && selected?.auth !== "cli";
-  const subscriptionSignIn = selected?.signIn !== undefined;
+  const subscriptionSignIn =
+    selected?.signIn !== undefined ||
+    Boolean(selected?.desktopSignIn && desktopBridge()?.oauth.signInModel);
   // Effort levels for the staged catalog model — "off" stays out, matching the
   // per-bot Thinking picker.
   const catalogThinkingLevels =
@@ -448,7 +463,7 @@ export function useModelSettings(onClose: () => void, scope: SettingsScope) {
     setError(null);
     setPending("disconnect");
     try {
-      await rpc.models.disconnect({
+      const result = await rpc.models.disconnect({
         provider: selected?.provider ?? credential.provider,
         credentialId: credential.id,
       });
@@ -456,7 +471,11 @@ export function useModelSettings(onClose: () => void, scope: SettingsScope) {
       setApiKey("");
       setThinkingLevel(null);
       await refresh();
-      toast.success(t`Disconnected ${disconnectName}`);
+      if (result?.revocationUnconfirmed)
+        toast.warning(
+          t`Disconnected locally. Remove Rakazo in ChatGPT settings to confirm revocation.`,
+        );
+      else toast.success(t`Disconnected ${disconnectName}`);
     } catch (err) {
       setError(errorText(err, t`Could not disconnect this provider`));
     } finally {
@@ -469,9 +488,59 @@ export function useModelSettings(onClose: () => void, scope: SettingsScope) {
     onClose();
   }
 
-  function beginSelectedSubscriptionSignIn() {
+  async function beginSelectedSubscriptionSignIn() {
     if (!selected) return;
     const intent = intentRef.current;
+    if (selected.desktopSignIn) {
+      const signIn = desktopBridge()?.oauth.signInModel;
+      if (!signIn || !me || desktopAttempt.current) return;
+      const attempt = new AbortController();
+      desktopAttempt.current = attempt;
+      setPending("desktop");
+      setError(null);
+      const form = formRevisionRef.current;
+      try {
+        const saved = await signIn({
+          userId: me.userId,
+          spaceId: me.spaceId,
+          credentialId: credential?.id ?? null,
+          modelId: selected.id,
+          scope,
+          makeDefault: intent?.makeDefault ?? false,
+        });
+        if (!saved || attempt.signal.aborted) return;
+        if (form !== formRevisionRef.current) {
+          await refresh({ keepForm: true });
+          return;
+        }
+        if ("failure" in saved) {
+          const messages = {
+            server: t`Check that the server is reachable and has only one user.`,
+            port: t`Port 1455 is busy. Finish the other sign-in and try again.`,
+            authorization: t`Sign-in did not finish in your browser. Try again.`,
+            import: t`Could not verify your plan or load its models. Sign in again.`,
+          };
+          setError(messages[saved.failure]);
+          return;
+        }
+        setCredentialId(saved.id);
+        await refresh({ modelId: saved.modelId });
+        if (!attempt.signal.aborted && form === formRevisionRef.current)
+          await intent?.onConnected?.({
+            provider: selected.provider,
+            modelId: saved.modelId ?? selected.id,
+            credentialId: saved.id,
+          });
+      } catch {
+        if (!attempt.signal.aborted) setError(t`Could not connect this provider`);
+      } finally {
+        if (desktopAttempt.current === attempt) {
+          desktopAttempt.current = null;
+          setPending(null);
+        }
+      }
+      return;
+    }
     oauthChoiceRef.current = {
       choice: { provider: selected.provider, modelId: selected.id },
       intent,
@@ -492,6 +561,7 @@ export function useModelSettings(onClose: () => void, scope: SettingsScope) {
 
   /** Drops the form's failure as the user leaves it, including one a running save has yet to report. */
   function leaveForm() {
+    cancelDesktopAttempt();
     leftFormRef.current += 1;
     setError(null);
   }
@@ -530,7 +600,7 @@ export function useModelSettings(onClose: () => void, scope: SettingsScope) {
     refreshed,
     me,
     oauth,
-    oauthPending,
+    oauthPending: oauthPending || pending === "desktop",
     openAiCompatibleReady,
     pasteCode,
     pending,

@@ -276,6 +276,8 @@ describe("model secrets", () => {
 describe("terminalOAuthRefreshErrorMarker", () => {
   it.each([
     "invalid_grant",
+    "invalid_refresh_token",
+    "token_expired",
     "refresh_token_expired",
     "refresh_token_reused",
     "refresh_token_invalidated",

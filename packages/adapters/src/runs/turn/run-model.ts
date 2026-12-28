@@ -75,6 +75,8 @@ import {
   validateModelAuthAvailability,
 } from "../../models/model-selection.js";
 import { connectionModelSettings } from "../../models/model-settings.js";
+import { canUseChatGptPlan } from "../../models/personal-access.js";
+import { CHATGPT_PLAN_PROVIDER } from "../../providers/model/chatgpt-plan/plan.js";
 import { codexLiveModel } from "../../runtime/pi/models/pi-codex-catalog.js";
 import { LOCAL_PROVIDER_ID } from "../../runtime/pi/models/pi-local-provider.js";
 import {
@@ -456,6 +458,14 @@ async function resolveModelKeyMaterial(
   billing?: ModelBilling;
   redact: string[];
 }> {
+  if (
+    provider === CHATGPT_PLAN_PROVIDER &&
+    (!credential || !(await canUseChatGptPlan(deps.prisma, await modelCreditBillingEnabled(deps))))
+  ) {
+    throw new UnavailableModelForAuthError(
+      "ChatGPT plan requires a personal connection on a single-user server.",
+    );
+  }
   if (credential) {
     if (canonicalPiProviderId(credential.provider) !== canonicalPiProviderId(provider))
       throw new UnavailableModelForAuthError("Model connection does not match provider");
@@ -503,7 +513,11 @@ async function resolveModelKeyMaterial(
         // per-account catalog lists it for this credential. The catalog path
         // never refreshes or writes credentials, so resolve inside this lock
         // first — rotating a stale token the way any run would — then ask.
-        if (deps.codexCatalog && parseModelSecret(plaintext).kind === "oauth") {
+        if (
+          provider === CHATGPT_OAUTH_PROVIDER &&
+          deps.codexCatalog &&
+          parseModelSecret(plaintext).kind === "oauth"
+        ) {
           resolved = await resolveAuth();
           liveCodex = await codexLiveModel(deps.codexCatalog, userId, resolved.secret, modelId, {
             waitMs: CODEX_LIVE_RUN_WAIT_MS,

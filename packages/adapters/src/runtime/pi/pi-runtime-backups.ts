@@ -25,6 +25,7 @@ import {
   modelForCompletion,
   modelTargetKey,
   resolveRuntimeModel,
+  runtimeProvider,
   sameModelTarget,
 } from "./pi-runtime-models.js";
 
@@ -162,7 +163,7 @@ export function createBackupSelector(
         const resolved = resolveRuntimeModel(config);
         if (
           !resolved.model ||
-          resolved.model.provider !== config.provider ||
+          resolved.model.provider !== runtimeProvider(config.provider) ||
           resolved.model.id !== config.id
         ) {
           skip("The backup model is unavailable.");

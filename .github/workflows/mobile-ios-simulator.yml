@@ -9,6 +9,7 @@ name: mobile-ios-simulator
 
 on:
   pull_request:
+    branches-ignore: [personal]
     paths:
       - .github/workflows/mobile-ios-simulator.yml
       - apps/mobile/app.json
@@ -23,6 +24,7 @@ on:
       - apps/mobile/ios-widgets/**
       - apps/mobile/locales/**
       - pnpm-lock.yaml
+  workflow_call:
   workflow_dispatch:
 
 permissions:

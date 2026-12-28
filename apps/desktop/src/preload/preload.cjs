@@ -220,6 +220,8 @@ contextBridge.exposeInMainWorld("rakazoDesktop", {
     onChange: subscribe("desktop.update.changed"),
   },
   oauth: {
+    signInModel: (intent) => ipcRenderer.invoke("desktop.oauth.signInModel", intent),
+    cancelModel: () => ipcRenderer.invoke("desktop.oauth.cancelModel"),
     open: (url) => ipcRenderer.invoke("desktop.oauth.open", url),
     cancel: (url) => ipcRenderer.invoke("desktop.oauth.cancel", url),
     onCallback: subscribePayload("desktop.oauth.callback"),

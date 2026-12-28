@@ -1,6 +1,5 @@
-import { MESSAGING_EMAIL_SUFFIX } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
-import { runAsSystem } from "@rakazo/db";
+import { hasMultipleAccounts } from "../models/personal-access.js";
 import { modelCreditBillingEnabled } from "../runs/turn/run-model.js";
 
 export type PersonalCliAccessCheck = () => Promise<string | undefined>;
@@ -21,15 +20,6 @@ export function personalCliAccessCheck(deps: {
 }): PersonalCliAccessCheck {
   return async () => {
     if (await modelCreditBillingEnabled(deps)) return PERSONAL_CLI_BILLING_REFUSAL;
-    const people = await runAsSystem("check that Personal CLI access serves one person", () =>
-      deps.prisma.user.count({
-        where: {
-          deactivatedAt: null,
-          NOT: { email: { endsWith: MESSAGING_EMAIL_SUFFIX } },
-          members: { some: { spaceMemberships: { some: {} } } },
-        },
-      }),
-    );
-    return people > 1 ? PERSONAL_CLI_SHARED_REFUSAL : undefined;
+    return (await hasMultipleAccounts(deps.prisma)) ? PERSONAL_CLI_SHARED_REFUSAL : undefined;
   };
 }

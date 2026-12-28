@@ -1,6 +1,10 @@
 import type { Actor } from "@rakazo/contracts";
 import { canonicalPiProviderId } from "@rakazo/contracts";
 import { connectedModelChoices as pickerModelChoices } from "@rakazo/core";
+import {
+  availablePlanModels,
+  CHATGPT_PLAN_PROVIDER,
+} from "../providers/model/chatgpt-plan/plan.js";
 import { listAvailablePiCatalog } from "../runtime/pi/models/pi-catalog-availability.js";
 import type { PiCatalogEntry } from "../runtime/pi/models/pi-models.js";
 import { listPiCatalog, offeredCatalog } from "../runtime/pi/models/pi-models.js";
@@ -35,13 +39,13 @@ export async function connectedModelChoices(
     modelCredentialAuthKindsForSpace(deps.prisma, deps.secretStore, scope, deps.hostedProvider),
     listModelCredentials(deps, scope, { runnable: true }),
   ]);
-  const catalog = offeredCatalog(listAvailablePiCatalog(auth.byProvider, auth.byModel)).filter(
-    (entry) => {
-      if (entry.placeholder || !spaceCanRunCatalogModel(auth, entry)) return false;
-      const kind = auth.byModel[entry.provider]?.[entry.id] ?? auth.byProvider[entry.provider];
-      return kind !== undefined && kind !== "disconnected";
-    },
-  );
+  const catalog = offeredCatalog(
+    availablePlanModels(listAvailablePiCatalog(auth.byProvider, auth.byModel), auth.plans),
+  ).filter((entry) => {
+    if (entry.placeholder || !spaceCanRunCatalogModel(auth, entry)) return false;
+    const kind = auth.byModel[entry.provider]?.[entry.id] ?? auth.byProvider[entry.provider];
+    return kind !== undefined && kind !== "disconnected";
+  });
   const listed = new Set(catalog.map(choiceKey));
   // Bundled models stay as the catalog above judged them; only a connection's own ids are added.
   const bundled = new Set(
@@ -167,6 +171,11 @@ export async function resolveModelChoice(
     };
   // Live and custom-server ids are not in the bundled catalog; the model check decides those.
   const [prefix = "", ...rest] = input.model.trim().split("/");
+  if (
+    provider === CHATGPT_PLAN_PROVIDER ||
+    (!provider && rest.length && prefix === CHATGPT_PLAN_PROVIDER)
+  )
+    return { ok: false, error: "Choose a model available on the connected ChatGPT plan." };
   if (provider) return { ok: true, provider, model: input.model.trim() };
   if (rest.length && listPiCatalog().some((entry) => entry.provider === prefix))
     return { ok: true, provider: prefix, model: rest.join("/") };

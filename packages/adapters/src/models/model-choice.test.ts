@@ -149,6 +149,39 @@ function connected(providers: string[]) {
 const scope = { userId: "user-1", spaceId: "space-1" };
 
 describe("resolveModelChoice", () => {
+  it("exposes only the plan's own models even when an agent supplies a full provider and id", async () => {
+    const provider = "chatgpt-plan";
+    const model = "gpt-6-luna";
+    const deps = connected([provider]);
+    deps.secretStore.load = async () =>
+      serializeModelSecret({
+        kind: "oauth",
+        credential: {
+          type: "oauth",
+          access: "access",
+          refresh: "refresh",
+          expires: Date.now() + 3600000,
+        },
+        plan: {
+          clientId: "registration",
+          subject: "person",
+          models: [{ id: model, label: "Luna" }],
+        },
+      });
+    expect(await connectedModelChoices(deps, scope)).toMatchObject([{ provider, id: model }]);
+    expect(await resolveModelChoice(deps, scope, { provider, model })).toEqual({
+      ok: true,
+      provider,
+      model,
+    });
+    expect(
+      await resolveModelChoice(deps, scope, { provider, model: "gpt-6.3-astra" }),
+    ).toMatchObject({ ok: false });
+    expect(
+      await resolveModelChoice(deps, scope, { model: "chatgpt-plan/gpt-6.3-astra" }),
+    ).toMatchObject({ ok: false });
+  });
+
   it("resolves a loose name against the connected providers' models", async () => {
     expect(
       await resolveModelChoice(connected(["google"]), scope, { model: "gemini flash" }),

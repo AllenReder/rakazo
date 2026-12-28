@@ -20,6 +20,7 @@ const AUDITED_PROCEDURES: Record<string, AuditedProcedure> = {
   "apiKeys.create": { type: "credential.created", kind: "api_key" },
   "apiKeys.revoke": { type: "credential.deleted", kind: "api_key", fields: ["id"] },
   "mcpClients.disconnect": { type: "credential.deleted", kind: "mcp_client", fields: ["id"] },
+  "models.finishDesktopSignIn": { type: "credential.created", kind: "model" },
   "models.connect": { type: "credential.created", kind: "model", fields: ["provider"] },
   "models.organizationConnections.create": {
     type: "credential.created",

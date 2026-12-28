@@ -10,6 +10,7 @@ import {
   assertModelProviderAllowed,
   assertPersonalCliAvailable,
   availableModelCreditOfferings,
+  availablePlanModels,
   CHATGPT_OAUTH_PROVIDER,
   CodexCatalogCache,
   codexLiveCatalogsForSpace,
@@ -262,9 +263,13 @@ export function createRouterContext(deps: RouterDeps) {
           })
         : [];
     const merged: ModelCatalogEntry[] = [
-      ...withLiveModelSettings(
-        auth,
-        applyProviderLiveCatalog(codexMerged, auth, providerLive, selected),
+      ...availablePlanModels(
+        withLiveModelSettings(
+          auth,
+          applyProviderLiveCatalog(codexMerged, auth, providerLive, selected),
+        ),
+        auth.plans,
+        mode === "display" && !deps.billing?.modelCreditsEnabled && !modelCreditOfferings(),
       ),
       ...personalCliEntries,
       ...(role === "approval"

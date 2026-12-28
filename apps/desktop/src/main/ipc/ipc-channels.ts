@@ -145,6 +145,8 @@ export const ipcChannels = {
     backgroundPage<(space: string | null, splitReplies: boolean) => void>(undefined),
   "desktop.miniChat.alert": appPage<Desktop["previewReply"]>(false),
   "desktop.monitoring.enabled": appPage<Desktop["monitoring"]["enabled"]>(false),
+  "desktop.oauth.signInModel": appPage<NonNullable<Desktop["oauth"]["signInModel"]>>(REJECTS),
+  "desktop.oauth.cancelModel": appPage<NonNullable<Desktop["oauth"]["cancelModel"]>>(undefined),
   "desktop.oauth.cancel": appPage<NonNullable<Desktop["oauth"]["cancel"]>>(undefined),
   "desktop.oauth.open": appPage<NonNullable<Desktop["oauth"]["open"]>>(REJECTS),
   "desktop.pageApps.install": appPage<Desktop["pageApps"]["install"]>(false),

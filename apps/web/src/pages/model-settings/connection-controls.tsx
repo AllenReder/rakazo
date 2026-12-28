@@ -430,7 +430,25 @@ export function ConnectionControls({
         </div>
       ) : null}
 
-      {selected?.auth === "oauth" && !subscriptionSignIn ? (
+      {selected?.desktopSignIn ? (
+        credential && !credential.reconnectRequired ? (
+          <p className="text-body-sm text-muted-foreground">
+            <Trans>Using ChatGPT plan</Trans>{" "}
+            <a
+              className="underline"
+              target="_blank"
+              rel="noreferrer"
+              href={selected.desktopSignIn.usageUrl}
+            >
+              <Trans>Manage usage</Trans>
+            </a>
+          </p>
+        ) : !subscriptionSignIn ? (
+          <p className="text-body-sm text-muted-foreground">
+            <Trans>Sign in from Rakazo Desktop on your computer.</Trans>
+          </p>
+        ) : null
+      ) : selected?.auth === "oauth" && !subscriptionSignIn ? (
         <p className="mt-5 text-body-sm leading-[1.5] text-muted-foreground first:mt-0">
           <Trans>
             This subscription sign-in is not available in Rakazo yet. Use a deployment credential or

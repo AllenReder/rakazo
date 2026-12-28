@@ -28,6 +28,7 @@ import {
   modelProviderAllowlist,
 } from "../../../models/model-provider-allowlist.js";
 import { modelProviderDefinition } from "../../../models/model-provider-registry.js";
+import { planCatalog } from "../../../providers/model/chatgpt-plan/plan.js";
 import { MODEL_CONNECT_TIMEOUT_MS } from "../pi-runtime-limits.js";
 import { maximumModelCallCost } from "../usage/pi-usage.js";
 import { piBuiltinModels } from "./pi-builtin-models.js";
@@ -57,6 +58,7 @@ export type PiCatalogEntry = {
   keyPlaceholder?: string;
   subscription: boolean;
   signIn?: ModelOAuthSignInMode;
+  desktopSignIn?: ModelCatalogEntry["desktopSignIn"];
   signInSetup?: ModelCatalogEntry["signInSetup"];
   reasoning?: boolean;
   thinkingLevels?: ThinkingLevel[];
@@ -348,7 +350,7 @@ function buildPiCatalog(): PiCatalogEntry[] {
     });
   }
 
-  return entries;
+  return [...entries, ...planCatalog(entries)];
 }
 
 /**

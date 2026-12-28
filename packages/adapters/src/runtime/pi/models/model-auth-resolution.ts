@@ -10,11 +10,14 @@ import {
   parseModelSecret,
   serializeModelSecret,
 } from "../../../models/model-secret.js";
+import { CHATGPT_PLAN_PROVIDER } from "../../../providers/model/chatgpt-plan/plan.js";
 
 export const MIN_OAUTH_VALIDITY_MS = 5 * 60 * 1000;
 
 const TERMINAL_REFRESH_ERROR_MARKERS = [
   "invalid_grant",
+  "invalid_refresh_token",
+  "token_expired",
   "refresh_token_expired",
   "refresh_token_reused",
   "refresh_token_invalidated",
@@ -310,7 +313,9 @@ export function codexComputeResidency(accessToken: string | undefined): string |
 }
 
 export function loadProviderOAuth(providerId: string): OAuthAuth | undefined {
-  // pi 1.3 adds ChatGPT OAuth to OpenAI; keep subscription sign-in on Codex.
+  // API-key connections and subscription grants must stay separate.
+  if (providerId === CHATGPT_PLAN_PROVIDER)
+    return providerCatalog().getProvider("openai")?.auth.oauth;
   if (providerId === "openai") return undefined;
   return providerCatalog().getProvider(canonicalPiProviderId(providerId))?.auth.oauth;
 }

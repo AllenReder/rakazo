@@ -61,7 +61,7 @@ function anthropicReply() {
 /** Runs one turn against a recording transport and returns the request body the provider got. */
 async function wireBody(
   model: AgentRunRequest["model"],
-  reply: (headers: Headers) => Response,
+  reply: (headers: Headers, url: string) => Response,
   overrides: Partial<AgentRunRequest>,
   userId = "user",
 ) {
@@ -74,9 +74,12 @@ async function wireBody(
       }
     | undefined;
   const runtime = new PiAgentRuntime({
-    modelFetch: async (_input, init) => {
+    modelFetch: async (input, init) => {
       body = JSON.parse(String(init?.body));
-      return reply(new Headers(init?.headers));
+      return reply(
+        new Headers(init?.headers),
+        input instanceof Request ? input.url : String(input),
+      );
     },
   });
   for await (const _event of runtime.run(
@@ -570,4 +573,50 @@ describe("current-turn media on the wire", () => {
     );
     expect(loadTurnMedia).not.toHaveBeenCalled();
   });
+});
+
+it("streams a ChatGPT plan turn through public Responses without API-key-only options", async () => {
+  let destination: string | undefined;
+  let authorization: string | null = null;
+  const body = await wireBody(
+    {
+      provider: "chatgpt-plan",
+      id: "gpt-6.3-astra",
+      billing: "subscription",
+      oauth: {
+        credential: {
+          type: "oauth",
+          access: "plan-access",
+          refresh: "plan-refresh",
+          expires: Date.now() + 3600000,
+        },
+      },
+    },
+    (headers, url) => {
+      destination = url;
+      authorization = headers.get("authorization");
+      return responsesReply();
+    },
+    {
+      allowSilentEmpty: true,
+      tools: [{ name: "list_fleet", description: "List bots.", inputSchema: { type: "object" } }],
+    },
+  );
+  expect(destination).toBe("https://api.openai.com/v1/responses");
+  expect(authorization).toBe("Bearer plan-access");
+  expect(body).toMatchObject({ store: false, stream: true, model: "gpt-6.3-astra" });
+  expect(body.input).toContainEqual(
+    expect.objectContaining({
+      type: "additional_tools",
+      tools: expect.arrayContaining([expect.objectContaining({ name: "find_tool" })]),
+    }),
+  );
+  for (const key of [
+    "max_output_tokens",
+    "temperature",
+    "prompt_cache_retention",
+    "previous_response_id",
+  ])
+    expect(body).not.toHaveProperty(key);
+  expect(body.input).not.toContainEqual(expect.objectContaining({ role: "system" }));
 });

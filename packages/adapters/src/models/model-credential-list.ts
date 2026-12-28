@@ -7,7 +7,7 @@ import type { CodexLiveCatalog } from "../runtime/pi/models/pi-codex-catalog.js"
 import { codexLiveSupportsOptionalDaybreak } from "../runtime/pi/models/pi-codex-catalog.js";
 import { CHATGPT_OAUTH_PROVIDER } from "../runtime/pi/models/pi-oauth.js";
 import { modelCredentialDto } from "./model-connect.js";
-import { loadModelDetails } from "./model-display.js";
+import { listedConnectionModelIds, loadModelDetails } from "./model-display.js";
 import { modelProviderAllowed, modelProviderAllowlist } from "./model-provider-allowlist.js";
 import { resolveMemberMainModel } from "./model-roles.js";
 
@@ -78,7 +78,7 @@ export async function listModelCredentials(
   const connections = loadConnections(deps, actor, runnable);
   const displayModelIds = async (secretId: string) => {
     const source = (await connections).details.get(secretId);
-    return source?.kind === "openai_compatible" ? source.enabledModelIds : [];
+    return listedConnectionModelIds(source);
   };
   const [main, { rows, details, secretCreatedAt }] = await Promise.all([
     showMainModel ? resolveMemberMainModel(deps, actor, undefined, displayModelIds) : null,

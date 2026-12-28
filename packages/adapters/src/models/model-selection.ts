@@ -22,12 +22,14 @@ import {
 } from "../cli-models/personal-cli-connections.js";
 import { approvedModelCreditOffering, modelCreditOfferings } from "../model-credits/offerings.js";
 import { availableModelCreditOfferings } from "../model-credits/routing.js";
+import type { ChatGptPlan } from "../providers/model/chatgpt-plan/plan.js";
+import { CHATGPT_PLAN_PROVIDER } from "../providers/model/chatgpt-plan/plan.js";
 import type { ModelCredentialAuthKind } from "../runtime/pi/models/pi-catalog-availability.js";
 import {
   catalogModelAvailableForAuth,
-  listAvailablePiCatalog,
-  modelCredentialAuthKindFromPlaintext,
+  modelAuthIsRestricted,
   UNAVAILABLE_MODEL_FOR_AUTH_MESSAGE,
+  validateModelAuthAvailability,
 } from "../runtime/pi/models/pi-catalog-availability.js";
 import type {
   CodexLiveCatalog,
@@ -44,7 +46,6 @@ import type { PiCatalogEntry } from "../runtime/pi/models/pi-models.js";
 import {
   creditsCanPriceModel,
   listPiCatalog,
-  offeredCatalog,
   scriptedCatalogEntry,
 } from "../runtime/pi/models/pi-models.js";
 import { CHATGPT_OAUTH_PROVIDER } from "../runtime/pi/models/pi-oauth.js";
@@ -57,13 +58,12 @@ import {
 import type { modelCredentialDto } from "./model-connect.js";
 import { compatibleModelThinkingLevels } from "./model-connect.js";
 import { readModelCredential } from "./model-credential-read.js";
-import { loadModelDetails } from "./model-display.js";
+import { listedConnectionModelIds, loadModelDetails } from "./model-display.js";
 import {
   MODEL_PROVIDER_NOT_ALLOWED_ERROR,
   modelProviderAllowed,
   modelProviderAllowlist,
 } from "./model-provider-allowlist.js";
-import { modelProviderDefinition } from "./model-provider-registry.js";
 import type { StoredModelSecret } from "./model-secret.js";
 import { parseModelSecret } from "./model-secret.js";
 import { connectionModelSettings } from "./model-settings.js";
@@ -171,36 +171,10 @@ export async function connectionServesModel(
   );
 }
 
-export function defaultCatalogModelId(
-  provider: string,
-  credentialPlaintext?: string,
-): string | null {
-  const authKind = credentialPlaintext
-    ? modelCredentialAuthKindFromPlaintext(credentialPlaintext)
-    : "disconnected";
-  const authByProvider: Partial<Record<string, ModelCredentialAuthKind>> =
-    authKind === "disconnected" ? {} : { [provider]: authKind };
-  const entries = offeredCatalog(listAvailablePiCatalog(authByProvider)).filter(
-    (item) => item.provider === canonicalPiProviderId(provider),
-  );
-  return usableModelId((entries.find((item) => item.recommended) ?? entries[0])?.id);
-}
-
-/**
- * The model and effort a new subscription sign-in saves. Connect forms preselect the key
- * default, so that untouched choice becomes the plan's default; another picked model stays.
- */
-export function subscriptionSignInChoice(
-  provider: string,
-  modelId: string | undefined,
-  thinkingLevel: string | null | undefined,
-): { modelId: string | undefined; thinkingLevel: string | null | undefined } {
-  const definition = modelProviderDefinition(canonicalPiProviderId(provider));
-  const preset = definition?.subscriptionModel;
-  const untouched = !modelId || modelId === definition?.recommendedModel || modelId === preset?.id;
-  if (!preset || !untouched) return { modelId, thinkingLevel };
-  return { modelId: preset.id, thinkingLevel: thinkingLevel || preset.thinkingLevel };
-}
+export {
+  defaultCatalogModelId,
+  subscriptionSignInChoice,
+} from "../runtime/pi/models/pi-catalog-availability.js";
 
 /** A run pinned to a provider the user has no connection for. */
 export const PINNED_PROVIDER_NOT_CONNECTED = "Connect that model provider first";
@@ -236,6 +210,7 @@ export type SpaceCatalogAuth = {
    */
   secretIdByProvider: Partial<Record<string, string>>;
   secretIdByModel: Partial<Record<string, Partial<Record<string, string>>>>;
+  plans?: Pick<ChatGptPlan, "models">[];
   /** Each read connection's per-model settings, so the catalog need not decrypt it again. */
   modelSettingsBySecretId?: Partial<Record<string, Record<string, ModelSettings>>>;
 };
@@ -372,9 +347,14 @@ export async function modelCredentialAuthKindsForSpace(
   for (const provider of managedProviders) empty.byProvider[provider] = "api_key";
   if (selections.length === 0) return empty;
 
+  // Two plans may share a default model while only one lists another model.
+  const planSecrets = credentials
+    .filter((row) => row.provider === CHATGPT_PLAN_PROVIDER)
+    .map((row) => row.secretId);
+  const ids = new Set([...planSecrets, ...selections.map((selection) => selection.secretId)]);
   const secrets = await prisma.secret.findMany({
     where: {
-      id: { in: [...new Set(selections.map((selection) => selection.secretId))] },
+      id: { in: [...ids] },
       userId: scope.userId,
       spaceId: null,
     },
@@ -393,6 +373,14 @@ export async function modelCredentialAuthKindsForSpace(
       row,
       mode === "display" ? "catalog" : "selection",
     );
+    if (
+      details?.kind === "oauth" &&
+      details.plan &&
+      (mode === "display" || !details.reconnectRequired)
+    ) {
+      empty.plans ??= [];
+      empty.plans.push({ models: details.plan.models });
+    }
     if (details?.models) empty.modelSettingsBySecretId![secretId] = details.models;
     return details?.kind;
   };
@@ -401,6 +389,7 @@ export async function modelCredentialAuthKindsForSpace(
     return kindBySecretId.get(secretId)!;
   };
 
+  for (const id of planSecrets) await readKind(id);
   const auth = empty;
   for (const selection of selections) {
     const kind = await readKind(selection.secretId);
@@ -421,39 +410,7 @@ export async function modelCredentialAuthKindsForSpace(
   return auth;
 }
 
-export function validateModelAuthAvailability(
-  provider: string,
-  modelId: string,
-  credentialPlaintext?: string,
-): string | undefined {
-  if (!credentialPlaintext) return undefined;
-  const parsed = parseModelSecret(credentialPlaintext);
-  if (parsed.kind === "cli") {
-    const requested = usableModelId(modelId);
-    if (!requested || !(parsed.enabledModelIds ?? []).includes(requested)) {
-      return "Choose a model offered by this local CLI connection.";
-    }
-    return undefined;
-  }
-  const authKind = modelCredentialAuthKindFromPlaintext(credentialPlaintext);
-  const catalogEntry = listPiCatalog().find(
-    (item) => item.provider === canonicalPiProviderId(provider) && item.id === modelId,
-  );
-  if (!catalogModelAvailableForAuth(provider, modelId, authKind, catalogEntry?.auth)) {
-    return UNAVAILABLE_MODEL_FOR_AUTH_MESSAGE;
-  }
-  return undefined;
-}
-
-function modelAuthIsRestricted(provider: string, modelId: string): boolean {
-  const entry = listPiCatalog().find(
-    (item) => item.provider === canonicalPiProviderId(provider) && item.id === modelId,
-  );
-  if (!entry) return false;
-  return (["oauth", "api_key", "openai_compatible", "disconnected"] as const).some(
-    (kind) => !catalogModelAvailableForAuth(provider, modelId, kind, entry.auth),
-  );
-}
+export { validateModelAuthAvailability };
 
 /**
  * Ready credential to save as the space default.
@@ -608,6 +565,7 @@ export async function prepareStoredModelAuth(
   // validateModelAuthAvailability already parsed the secret without throwing.
   if (
     message &&
+    provider === CHATGPT_OAUTH_PROVIDER &&
     (await codexLiveListsModel(live, userId, parseModelSecret(plaintext), modelId, liveOpts))
   ) {
     return { ref: secret.ciphertext, auth: { status: "ready" } };
@@ -736,15 +694,16 @@ export async function findConnectedModelCredential(
             credential.secretId,
             resolution.reads,
           );
-    return secret?.kind === "openai_compatible" ? secret.enabledModelIds : [];
+    return listedConnectionModelIds(secret);
   };
   const id = usableModelId(modelId);
-  if (!selected || provider !== OPENAI_COMPATIBLE_PROVIDER_ID || !id) return selected;
-  if (selected.defaultModel === id) return selected;
+  const plan = provider === CHATGPT_PLAN_PROVIDER;
+  if (!selected || (!plan && provider !== OPENAI_COMPATIBLE_PROVIDER_ID) || !id) return selected;
+  if (!plan && selected.defaultModel === id) return selected;
   const preferred = {
     credential: selected,
     enabledModelIds: await enabledModels(selected),
-    defaultModel: selected.defaultModel,
+    defaultModel: plan ? null : selected.defaultModel,
   };
   if (preferred.enabledModelIds?.includes(id)) return selected;
   const credentials = await prisma.userModelCredential.findMany({
@@ -1157,6 +1116,18 @@ async function validateSelectedModelChoice(
 ) {
   if (!credential) return PINNED_PROVIDER_NOT_CONNECTED;
   if (!usableModelId(modelId)) return UNKNOWN_PROVIDER_MODEL;
+  if (provider === CHATGPT_PLAN_PROVIDER)
+    return validateStoredModelAuth(
+      prisma,
+      secretStore,
+      actor.userId,
+      credential.secretId,
+      provider,
+      modelId,
+      undefined,
+      undefined,
+      resolution.reads,
+    );
   // Compatible catalog entries are placeholders, not evidence that this
   // connection enables that id. Only legacy connections keep that exception.
   if (provider !== OPENAI_COMPATIBLE_PROVIDER_ID) {

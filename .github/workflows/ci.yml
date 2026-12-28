@@ -26,6 +26,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       native: ${{ steps.areas.outputs.native }}
+      ios_simulator: ${{ steps.personal.outputs.ios_simulator }}
+      macos_setup: ${{ steps.personal.outputs.macos_setup }}
       compose: ${{ steps.areas.outputs.compose }}
       web: ${{ steps.areas.outputs.web }}
       e2e: ${{ steps.areas.outputs.e2e }}
@@ -42,6 +44,20 @@ jobs:
         env:
           HEAD_REF: ${{ github.head_ref }}
         run: bash .github/scripts/changed-areas.sh >> "$GITHUB_OUTPUT"
+      - id: personal
+        if: github.base_ref == 'personal'
+        run: bash .github/scripts/personal-native.sh >> "$GITHUB_OUTPUT"
+
+  # Reuse the native jobs without allocating a Mac for shared lockfile or IPC type changes.
+  personal-ios:
+    needs: changes
+    if: github.base_ref == 'personal' && needs.changes.outputs.ios_simulator == 'true'
+    uses: ./.github/workflows/mobile-ios-simulator.yml
+
+  personal-macos-setup:
+    needs: changes
+    if: github.base_ref == 'personal' && needs.changes.outputs.macos_setup == 'true'
+    uses: ./.github/workflows/desktop-macos-screenshot.yml
 
   # Pull requests run these on Depot (.depot/workflows/ci.yml calls the same file), which leaves
   # GitHub's runners for Web E2E, native computer, publishing and deploys.

@@ -34,10 +34,14 @@ import {
 } from "../../models/model-roles.js";
 import { modelBilling, secretValuesToRedact } from "../../models/model-secret.js";
 import {
+  findConnectedModelCredential,
   hasHostedModelCredits,
   validateCreditOfferingChoice,
+  validateModelAuthAvailability,
 } from "../../models/model-selection.js";
 import { connectionModelSettings } from "../../models/model-settings.js";
+import { canUseChatGptPlan } from "../../models/personal-access.js";
+import { CHATGPT_PLAN_PROVIDER } from "../../providers/model/chatgpt-plan/plan.js";
 import { resolvedModelRunFields, resolveOrganizationModelKey } from "../../runs/turn/run-model.js";
 import {
   cleanLine,
@@ -242,7 +246,16 @@ export class ModelTeamChatEngagementJudge implements TeamChatEngagementJudge {
                 bot.modelCredentialId,
                 requestedProvider,
               )
-            : null) ?? (await findModelCredential(this.deps.prisma, scope, requestedProvider)))
+            : null) ??
+          (requestedProvider === CHATGPT_PLAN_PROVIDER
+            ? await findConnectedModelCredential(
+                this.deps.prisma,
+                this.deps.secrets,
+                scope,
+                requestedProvider,
+                requestedModel,
+              )
+            : await findModelCredential(this.deps.prisma, scope, requestedProvider)))
         : null;
     const explicitJudgeOverride = Boolean(this.deps.providerOverride && this.deps.modelOverride);
     const useOverride = Boolean(
@@ -286,6 +299,13 @@ export class ModelTeamChatEngagementJudge implements TeamChatEngagementJudge {
     const modelId = pinned ? requestedModel : (mainModel ?? fallback)?.modelId;
     if (!provider || !modelId) return null;
 
+    if (
+      provider === CHATGPT_PLAN_PROVIDER &&
+      (!credential ||
+        (mainModel?.organizationConnectionId && !pinned) ||
+        !(await canUseChatGptPlan(this.deps.prisma, settings?.modelCreditsEnabled)))
+    )
+      return null;
     if (!pinned && mainModel?.organizationConnectionId) {
       const resolved = await resolveOrganizationModelKey(
         {
@@ -381,6 +401,11 @@ export class ModelTeamChatEngagementJudge implements TeamChatEngagementJudge {
       secret.id,
       "team_chat",
     );
+    if (
+      provider === CHATGPT_PLAN_PROVIDER &&
+      validateModelAuthAvailability(provider, modelId, plaintext)
+    )
+      return null;
     const retire = retireToReconnectMarker(
       this.deps.prisma,
       this.deps.secrets,

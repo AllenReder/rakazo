@@ -8,6 +8,7 @@ import type { CatalogReads, PiOAuthPersist } from "@rakazo/adapters";
 import {
   assertModelProviderAllowed,
   assertPersonalCliAvailable,
+  CHATGPT_PLAN_PROVIDER,
   compatibleEndpointPreset,
   connectablePersonalCli,
   enabledOpenAiCompatibleModelIds,
@@ -24,6 +25,7 @@ import {
   probePersonalCliModels,
   providerCatalogCache,
   readModelCredential,
+  revokePlanSession,
   selectDefaultCredentialId,
   serializeModelSecret,
   setMediaModel,
@@ -72,6 +74,7 @@ import {
   getDeploymentModelSettings,
   updateDeploymentModelSettings,
 } from "../models/deployment-model-settings.js";
+import { desktopModelRoutes } from "../models/desktop-model-routes.js";
 import {
   recordSignInStep,
   rememberFailedSignIn,
@@ -477,6 +480,7 @@ export function modelsRoutes(ctx: RouterContext) {
           throw probeRefusal(error, {});
         }
       }),
+      ...desktopModelRoutes(ctx),
       beginOAuth: authed.models.beginOAuth.handler(async ({ context, input }) => {
         assertModelProviderAllowed(input.provider);
         // An older app's sign-in renews the provider's newest connection, bound now so a
@@ -836,7 +840,7 @@ export function modelsRoutes(ctx: RouterContext) {
           provider: input.provider,
           credentialId: input.credentialId,
         });
-        await withTransactionRetry(() =>
+        const sessions = await withTransactionRetry(() =>
           deps.prisma.$transaction(
             async (tx) => {
               const provider = modelCredentialProviderFilter(input.provider);
@@ -868,6 +872,17 @@ export function modelsRoutes(ctx: RouterContext) {
                 },
               );
               if (existing.length === 0) return;
+              const sessions =
+                input.provider === CHATGPT_PLAN_PROVIDER
+                  ? await tx.secret.findMany({
+                      where: {
+                        id: { in: existing.map((row) => row.secretId) },
+                        userId: context.actor.userId,
+                        spaceId: null,
+                      },
+                      select: { id: true, ciphertext: true },
+                    })
+                  : [];
               await tx.userModelCredential.deleteMany({
                 where: { userId: context.actor.userId, id: { in: ids } },
               });
@@ -878,6 +893,7 @@ export function modelsRoutes(ctx: RouterContext) {
                   secretId: row.secretId,
                 });
               }
+              return sessions;
             },
             { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
           ),
@@ -889,7 +905,13 @@ export function modelsRoutes(ctx: RouterContext) {
           accountPreferencesChangesScope(context.actor.userId),
           "preferences",
         );
-        return { ok: true as const };
+        const revoked = await Promise.all(
+          (sessions ?? []).map((row) => revokePlanSession(deps.secrets, row)),
+        );
+        return {
+          ok: true as const,
+          ...(revoked.includes(false) ? { revocationUnconfirmed: true as const } : {}),
+        };
       }),
       deployment: {
         get: authed.models.deployment.get.handler(({ context }) =>

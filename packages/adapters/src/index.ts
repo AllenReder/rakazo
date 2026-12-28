@@ -220,6 +220,7 @@ export * from "./models/model-settings.js";
 export * from "./models/model-sign-in-expiry-notice.js";
 export * from "./models/model-vision.js";
 export { MODEL_CANNOT_SEE_MESSAGE } from "./models/model-vision.prompt.js";
+export { canUseChatGptPlan } from "./models/personal-access.js";
 export { dispatcherFetch } from "./network/undici-fetch.js";
 export * from "./notifications/expo-push.js";
 export { notificationIdentity } from "./notifications/notification-identity.js";
@@ -281,6 +282,10 @@ export { SerenityMemoryProvider } from "./providers/memory/serenity/serenity-mem
 export { SupermemoryMemoryProvider } from "./providers/memory/supermemory/supermemory-memory-provider.js";
 export * from "./providers/messaging/sendblue/sendblue-emulator.js";
 export * from "./providers/messaging/slack/slack-install-provider.js";
+export { planHostId } from "./providers/model/chatgpt-plan/host.js";
+export { importChatGptPlan } from "./providers/model/chatgpt-plan/import.js";
+export { availablePlanModels, CHATGPT_PLAN_PROVIDER } from "./providers/model/chatgpt-plan/plan.js";
+export { revokePlanSession } from "./providers/model/chatgpt-plan/revoke.js";
 export * from "./providers/partner-program/dub/dub-partner-program.js";
 export * from "./providers/secret-store/infisical/infisical-secret-store.js";
 export {

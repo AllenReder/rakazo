@@ -188,7 +188,8 @@ export async function prepareModelCredential(
   if (
     authError &&
     resolvedCodexModelId &&
-    !(await codexLiveListsModel(codexCatalog, actor.userId, parsedSecret, resolvedCodexModelId))
+    (input.provider !== CHATGPT_OAUTH_PROVIDER ||
+      !(await codexLiveListsModel(codexCatalog, actor.userId, parsedSecret, resolvedCodexModelId)))
   ) {
     throw new ORPCError("BAD_REQUEST", { message: authError });
   }
@@ -233,16 +234,15 @@ export async function createImportedModelCredential(
   return writeModelCredential(tx, actor, input, prepared);
 }
 
-function isRepairingDroppedCliMain(
+function isRepairingDroppedMain(
   mainPrimary: { credentialId?: string | null; modelId: string } | null | undefined,
   credentialId: string,
   secret: ReturnType<typeof parseModelSecret>,
 ): boolean {
-  return (
-    secret.kind === "cli" &&
-    mainPrimary?.credentialId === credentialId &&
-    !(secret.enabledModelIds ?? []).includes(mainPrimary.modelId)
-  );
+  if (mainPrimary?.credentialId !== credentialId) return false;
+  if (secret.kind === "oauth" && secret.plan)
+    return !secret.plan.models.some((model) => model.id === mainPrimary.modelId);
+  return secret.kind === "cli" && !(secret.enabledModelIds ?? []).includes(mainPrimary.modelId);
 }
 
 async function writeModelCredential(
@@ -327,17 +327,13 @@ async function writeModelCredential(
   const target = await modelRoleTarget(tx, actor, input.scope);
   const mainRole = await getModelRole(tx, target, "main");
   const runsMain = mainRole.primary?.credentialId === credential.id;
-  const repairingDroppedCliMain = isRepairingDroppedCliMain(
-    mainRole.primary,
-    credential.id,
-    savedSecret,
-  );
-  // Only an explicit main-model connect changes a role, unless refreshing a CLI connection
+  const repairingDroppedMain = isRepairingDroppedMain(mainRole.primary, credential.id, savedSecret);
+  // Only an explicit main-model connect changes a role, unless refreshing a connection
   // that already runs chat and whose previous model is no longer offered.
   const becomesMain =
-    (input.makeDefault !== false || repairingDroppedCliMain) &&
+    (input.makeDefault !== false || repairingDroppedMain) &&
     Boolean(defaultModel) &&
-    (!input.keepExistingDefault || !mainRole.primary || repairingDroppedCliMain);
+    (!input.keepExistingDefault || !mainRole.primary || repairingDroppedMain);
   // A main-model connect keeps the effort its model already had.
   const ownThinking = becomesMain
     ? ((
@@ -352,11 +348,14 @@ async function writeModelCredential(
       ).primary?.thinkingLevel ?? null)
     : (thinkingLevel ?? null);
   // The connection's own model; a save for another purpose keeps the one running chat.
-  // For CLI refreshes that keep the active main model, still sync the preference so a retired
+  // For catalog refreshes that keep the active main model, sync the preference so a retired
   // earlier model is never left stored on the connection.
   if (becomesMain || !runsMain) {
     await saveModelPreference(tx, actor, credential.id, defaultModel, ownThinking);
-  } else if (savedSecret.kind === "cli" && mainRole.primary) {
+  } else if (
+    (savedSecret.kind === "cli" || (savedSecret.kind === "oauth" && savedSecret.plan)) &&
+    mainRole.primary
+  ) {
     await saveModelPreference(
       tx,
       actor,
@@ -468,7 +467,7 @@ export async function prepareModelReconnectSettings(
   actor: Actor,
   credential: { secretId: string } | null,
 ) {
-  if (!credential) return { settings: {}, expectedSecret: undefined };
+  if (!credential) return { settings: keptModelSettings(undefined), expectedSecret: undefined };
   const row = await deps.prisma.secret.findFirst({
     where: { id: credential.secretId, userId: actor.userId, spaceId: null },
     select: { ciphertext: true },
@@ -718,13 +717,13 @@ export function createModelConnector(deps: RouterDeps, codexCatalog: CodexLiveCa
           input.makeDefault === false && saved.kind === "cli"
             ? await getModelRole(deps.prisma, target, "main")
             : undefined;
-        const repairingDroppedCliMain = isRepairingDroppedCliMain(
+        const repairingDroppedMain = isRepairingDroppedMain(
           mainRole?.primary,
           credential.id,
           saved,
         );
         const replacingMainDefault =
-          input.makeDefault !== false || repairingDroppedCliMain
+          input.makeDefault !== false || repairingDroppedMain
             ? {
                 spaceId: target.scope === "space" ? actor.spaceId : null,
               }

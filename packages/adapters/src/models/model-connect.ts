@@ -13,6 +13,7 @@ import {
   MAX_ENABLED_MODEL_IDS,
   modelOutputLeavesInputRoom,
 } from "@rakazo/contracts";
+import { CHATGPT_PLAN_PROVIDER } from "../providers/model/chatgpt-plan/plan.js";
 import { CHATGPT_OAUTH_PROVIDER } from "../runtime/pi/models/pi-oauth.js";
 import {
   compatibleMessagesModel,
@@ -254,7 +255,10 @@ export function buildModelConnectPlaintext(
   // which carries the chatgpt account id it requires. A plain API key can never
   // work there, so reject it instead of persisting a credential that only fails
   // at request time.
-  if (input.provider === CHATGPT_OAUTH_PROVIDER && apiKey) {
+  if (
+    (input.provider === CHATGPT_OAUTH_PROVIDER || input.provider === CHATGPT_PLAN_PROVIDER) &&
+    apiKey
+  ) {
     throw new Error(CHATGPT_SUBSCRIPTION_REQUIRED_MESSAGE);
   }
   const maxTokens = connectMaxTokens(input.maxTokens, previous?.maxTokens);
@@ -306,7 +310,12 @@ export function buildModelConnectPlaintext(
     return serializeModelSecret({ kind: "cli", ...limit });
   }
   if (previous?.kind === "oauth") {
-    const limit = { ...(maxTokens !== undefined ? { maxTokens } : {}), ...daybreak, ...models };
+    const limit = {
+      ...(maxTokens !== undefined ? { maxTokens } : {}),
+      ...daybreak,
+      ...models,
+      ...(previous.plan ? { plan: previous.plan } : {}),
+    };
     return serializeModelSecret(
       previous.reconnectRequired
         ? { kind: "oauth", reconnectRequired: true, ...limit }

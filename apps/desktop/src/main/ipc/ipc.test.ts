@@ -379,6 +379,7 @@ describe("handleIpc", () => {
       "desktop.computer.requestAccess",
       "desktop.mcpBrowser.clear",
       "desktop.mcpBrowser.open",
+      "desktop.oauth.signInModel",
       "desktop.oauth.open",
       "desktop.sso.open",
       "desktop.sso.prepare",
