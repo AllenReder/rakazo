@@ -127,6 +127,7 @@ export const ROW_SECURITY_MODELS: ReadonlySet<string> = new Set([
   "TelegramAction",
   "WorkActivityStartToken",
   "EmailSend",
+  "ExternalEffect",
   "Thread",
   "ThreadRead",
   "Message",
