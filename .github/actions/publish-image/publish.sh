@@ -14,13 +14,15 @@ for file in "${files[@]}"; do
   sources+=("${IMAGE:?}@sha256:${digest}")
 done
 
-# Verify both platforms before making any tag discoverable.
+# Attestations have unknown/unknown platforms. Check the runnable Linux images before tagging.
 manifest="$(docker buildx imagetools create --dry-run "${sources[@]}")"
-for arch in amd64 arm64; do
-  jq -e --arg arch "$arch" \
-    'any(.manifests[]; .platform.os == "linux" and .platform.architecture == $arch)' \
-    <<< "$manifest" >/dev/null || { echo "Image is missing linux/$arch." >&2; exit 1; }
-done
+expected='["amd64","arm64"]'
+if [[ "${GITHUB_REF:-}" == refs/heads/personal ]]; then
+  expected='["amd64"]'
+fi
+jq -e --argjson expected "$expected" '
+  [.manifests[].platform | select(.os == "linux") | .architecture] | unique == $expected
+' <<< "$manifest" >/dev/null || { echo "Expected Linux architectures $expected." >&2; exit 1; }
 
 github_compare_status() {
   local base="$1" head="$2"

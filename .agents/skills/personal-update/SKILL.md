@@ -29,7 +29,7 @@ Done when each suite passes, or each failure is shown to fail the same way on th
 
 ## 3. Build
 
-**Server:** `gh workflow run publish-server-image.yml -R <fork> --ref personal`. It publishes `ghcr.io/<fork>/app:sha-<full commit>`. Done when that tag can be read without signing in.
+**Server:** `gh workflow run publish-server-image.yml -R <fork> --ref personal`. It publishes `ghcr.io/<fork>/app:sha-<full commit>` for `linux/amd64` only. Verify anonymous access and the platform before deployment.
 
 **Mac app:**
 
@@ -46,7 +46,7 @@ Leave `CSC_IDENTITY_AUTO_DISCOVERY` unset, because `false` leaves the Node inspe
 
 Copy to the owner's computer, outside any repository and readable only by them: a `pg_dump -Fc`, the `rakazo_appdata` volume, and the install directory. The install directory holds `.env`, so the copy contains the encryption key.
 
-Restore the dump into a throwaway Postgres of the same major version. Run the new image's `pnpm db:deploy` against it with `RAKAZO_DEPLOYED_MIGRATIONS` listing the running image's migrations. Use the real dump: a schema-only copy lacks the rows that track deferred migrations and the job queue, and gives a different result.
+Restore the dump into a throwaway Postgres of the same major version. Run the new image's `pnpm db:deploy` against it with `RAKAZO_DEPLOYED_MIGRATIONS` listing the running image's migrations. On Apple silicon, pass `--platform linux/amd64` to `docker pull` and `docker run` for the app image. Postgres can run natively. Use the real dump: a schema-only copy lacks the rows that track deferred migrations and the job queue, and gives a different result.
 
 Done when the restored row counts match the live ones, the migration succeeds and the counts are unchanged after it.
 

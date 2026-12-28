@@ -135,6 +135,19 @@ GITHUB_RUN_ATTEMPT=2 FAIL_MAIN=1 publish && fail 'main lookup failure on retry w
 printf '{"manifests":[{"platform":{"os":"linux","architecture":"amd64"}}]}' > "$MANIFEST"
 publish && fail 'missing arm64 passed validation'
 [[ ! -e "$PUSHED" ]] || fail 'incomplete manifest was tagged'
+
+# A personal build carries one runnable image plus BuildKit attestations.
+rm "$DIGESTS_DIRECTORY/$two"
+export GITHUB_REF=refs/heads/personal
+export TAGS="$IMAGE:sha-$GITHUB_SHA"
+jq '.manifests += [{"platform":{"os":"unknown","architecture":"unknown"}}]' "$MANIFEST" > "$scratch/personal.json"
+export MANIFEST="$scratch/personal.json"
+publish || fail 'personal rejected amd64 with attestations'
+grep -Fxq "$IMAGE:sha-$GITHUB_SHA" "$PUSHED" || fail 'personal lost its commit tag'
+jq '.manifests += [{"platform":{"os":"linux","architecture":"arm64"}}]' "$MANIFEST" > "$scratch/both.json"
+MANIFEST="$scratch/both.json" publish && fail 'personal accepted an extra arm64 image'
+[[ ! -e "$PUSHED" ]] || fail 'wrong architecture was tagged'
+
 rm "$DIGESTS_DIRECTORY/"*
 publish && fail 'empty digest directory passed validation'
 touch "$DIGESTS_DIRECTORY/invalid"
