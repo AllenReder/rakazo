@@ -24,6 +24,34 @@ describe("model credential persistence", () => {
     isDeploymentOwner: true,
   } satisfies Actor;
 
+  it("refuses desktop plan imports after the user changes or the server becomes shared", async () => {
+    const { handler, deps } = persistDeps();
+    const input = {
+      userId: actor.userId,
+      spaceId: actor.spaceId,
+      credentialId: null,
+      makeDefault: false,
+      grant: {
+        access: "access",
+        refresh: "refresh",
+        expires: 123,
+        clientId: "client",
+        idToken: "token",
+        nonce: "nonce",
+        scopes: [],
+      },
+    };
+    const count = vi.fn(async () => 2);
+    Object.assign(deps.prisma, { user: { count } });
+    expect(
+      (await call(handler, "models/finishDesktopSignIn", { ...input, userId: "other" })).status,
+    ).toBe(403);
+    expect(count).not.toHaveBeenCalled();
+    expect((await call(handler, "models/finishDesktopSignIn", input)).status).toBe(403);
+    expect(count).toHaveBeenCalledOnce();
+    expect(deps.secrets.put).not.toHaveBeenCalled();
+  });
+
   function persistDeps(options?: {
     envDefaultModel?: string;
     deploymentModelConfigured?: boolean;

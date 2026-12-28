@@ -188,7 +188,8 @@ export async function prepareModelCredential(
   if (
     authError &&
     resolvedCodexModelId &&
-    !(await codexLiveListsModel(codexCatalog, actor.userId, parsedSecret, resolvedCodexModelId))
+    (input.provider !== CHATGPT_OAUTH_PROVIDER ||
+      !(await codexLiveListsModel(codexCatalog, actor.userId, parsedSecret, resolvedCodexModelId)))
   ) {
     throw new ORPCError("BAD_REQUEST", { message: authError });
   }
@@ -468,7 +469,7 @@ export async function prepareModelReconnectSettings(
   actor: Actor,
   credential: { secretId: string } | null,
 ) {
-  if (!credential) return { settings: {}, expectedSecret: undefined };
+  if (!credential) return { settings: keptModelSettings(undefined), expectedSecret: undefined };
   const row = await deps.prisma.secret.findFirst({
     where: { id: credential.secretId, userId: actor.userId, spaceId: null },
     select: { ciphertext: true },

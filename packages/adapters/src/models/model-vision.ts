@@ -1,5 +1,4 @@
 import type { Models } from "@earendil-works/pi-ai";
-import { canonicalPiProviderId } from "@rakazo/contracts";
 import { agentCli, agentCliModel } from "../cli-models/agent-clis.js";
 import {
   CLAUDE_CODE_PROVIDER_ID,
@@ -15,7 +14,7 @@ import {
   OPENAI_COMPATIBLE_PROVIDER_ID,
   registerOpenAiCompatibleCatalog,
 } from "../runtime/pi/models/pi-openai-compatible-provider.js";
-import { resolveRuntimeModel } from "../runtime/pi/pi-runtime-models.js";
+import { resolveRuntimeModel, runtimeProvider } from "../runtime/pi/pi-runtime-models.js";
 import { DEFAULT_OPENROUTER_MODEL_ID } from "./deployment-model.js";
 
 /** Computer tools whose results include screenshots for the model. */
@@ -109,7 +108,7 @@ export function resolveModelRefForVisionCheck(
   provider: string,
   modelId: string,
 ): { provider: string; id: string } {
-  const normalizedProvider = canonicalPiProviderId(provider.trim());
+  const normalizedProvider = runtimeProvider(provider.trim());
   const normalizedId = modelId.trim();
   if (normalizedProvider === "scripted" || normalizedId === "scripted") {
     return {

@@ -44,6 +44,7 @@ import {
   closeModelConnection,
   openModelConnection,
 } from "../../lib/models/model-connection-request";
+import { showRevocationWarning } from "../../lib/models/model-disconnect";
 import type { ModelPickerRequest } from "../../lib/models/model-picker-selection";
 import { closeModelPicker, openModelPicker } from "../../lib/models/model-picker-selection";
 import { native, useThemedStyles } from "../../lib/native/native";
@@ -497,7 +498,7 @@ export default function Models() {
                       send("models/disconnect", {
                         provider: credential.provider,
                         credentialId: credential.id,
-                      }),
+                      }).then(showRevocationWarning),
                     t`Could not disconnect this provider`,
                   )
                 }

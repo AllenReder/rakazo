@@ -19,7 +19,7 @@ const localeTags = await emitDesktopLocaleCatalogs(path.join(root, "dist", "loca
 
 const result = await build({
   absWorkingDir: root,
-  entryPoints: { main: "src/main/main.ts", "mini-chat": "src/main/mini-chat/controller.ts" },
+  entryPoints: { main: "src/main/main.ts", "desktop-services": "src/main/desktop-services.ts" },
   outdir: path.join(root, "dist"),
   // Both entries need the same locale state. Count the shared code in the startup budget.
   splitting: true,

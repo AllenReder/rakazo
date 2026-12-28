@@ -10,6 +10,7 @@ import {
   assertModelProviderAllowed,
   assertPersonalCliAvailable,
   availableModelCreditOfferings,
+  availablePlanModels,
   CHATGPT_OAUTH_PROVIDER,
   CodexCatalogCache,
   codexLiveCatalogsForSpace,
@@ -233,7 +234,13 @@ export function createRouterContext(deps: RouterDeps) {
           reads,
         })
       : [];
-    const available = listAvailablePiCatalog(auth.byProvider, auth.byModel);
+    const available = availablePlanModels(
+      listAvailablePiCatalog(auth.byProvider, auth.byModel),
+      auth.plans,
+    ).filter(
+      (entry) =>
+        !entry.desktopSignIn || (!deps.billing?.modelCreditsEnabled && !modelCreditOfferings()),
+    );
     const [live, providerLive] = await Promise.all([
       codexLiveCatalogsForSpace(deps.prisma, deps.secrets, actor, auth, codexCatalog, {
         // An expired bearer yields no catalog this round; kick the runtime's

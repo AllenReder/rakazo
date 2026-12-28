@@ -113,7 +113,7 @@ export function installMiniChat(tray: Tray) {
       tray.refreshMenu();
     };
 
-    void bestEffort("load menu bar chat", import("./controller.js")).then((module) => {
+    void bestEffort("load menu bar chat", import("../desktop-services.js")).then((module) => {
       if (!module || !ownsTarget()) return;
       // The session outlives the hidden window and its header registration.
       if (Object.keys(headers).length)

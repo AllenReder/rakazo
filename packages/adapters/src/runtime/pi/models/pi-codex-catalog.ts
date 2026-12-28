@@ -295,7 +295,8 @@ export async function codexLiveModel(
   modelId: string,
   opts?: CodexLiveReadOptions,
 ): Promise<CodexCatalogModel | undefined> {
-  if (!catalog || secret.kind !== "oauth" || secret.reconnectRequired) return undefined;
+  if (!catalog || secret.kind !== "oauth" || secret.reconnectRequired || secret.plan)
+    return undefined;
   const account = codexAccountHandle(secret.credential, opts?.onExpiredToken);
   if (!account) return undefined;
   const models = await bestEffort(

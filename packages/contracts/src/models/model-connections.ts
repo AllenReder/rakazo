@@ -507,6 +507,31 @@ export const CompatibleEndpointPresetSchema = z.object({
 });
 export type CompatibleEndpointPreset = z.infer<typeof CompatibleEndpointPresetSchema>;
 
+export const DesktopModelGrantSchema = z.object({
+  clientId: z.string().trim().min(1).max(512),
+  access: z
+    .string()
+    .min(1)
+    .max(32768)
+    .regex(/^[^\s]+$/),
+  refresh: z.string().min(1).max(32768),
+  expires: z.number().positive(),
+  idToken: z.string().min(1).max(32768),
+  nonce: z.string().min(1).max(512),
+  scopes: z.array(z.string().max(128)).max(64),
+});
+export type DesktopModelGrant = z.infer<typeof DesktopModelGrantSchema>;
+
+export const DesktopModelIntentSchema = z.object({
+  credentialId: Id.nullable(),
+  modelId: z.string().optional(),
+  makeDefault: z.boolean(),
+  scope: SettingsScopeSchema.optional(),
+  userId: Id,
+  spaceId: Id,
+});
+export type DesktopModelIntent = z.infer<typeof DesktopModelIntentSchema>;
+
 export const ModelCatalogEntrySchema = z.object({
   /** Omitted by older servers and ordinary chat connections. */
   protocol: z.enum(["chat", "decisions"]).optional(),
@@ -534,6 +559,7 @@ export const ModelCatalogEntrySchema = z.object({
   keyPlaceholder: z.string().optional(),
   subscription: z.boolean().optional(),
   signIn: ModelOAuthSignInModeSchema.optional(),
+  desktopSignIn: z.object({ usageUrl: z.url({ protocol: /^https$/ }) }).optional(),
   /** A setting the provider makes the user turn on before its sign-in can work; shown before the sign-in starts. */
   signInSetup: z
     .object({ label: z.string(), url: z.string().url(), note: z.string().optional() })

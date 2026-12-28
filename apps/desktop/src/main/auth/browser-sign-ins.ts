@@ -4,6 +4,7 @@ import { serverUrlsForSender } from "../desktop-state.js";
 import { handleIpc } from "../ipc/ipc.js";
 import { createBrowserAuthHandlers } from "./browser-auth.js";
 import { createMcpBrowserAuthHandlers } from "./mcp-browser-auth.js";
+import { registerModelSignIn } from "./model-sign-in.js";
 import { createSsoHandlers, sessionExchange } from "./sso-browser.js";
 
 /**
@@ -21,6 +22,7 @@ export function registerBrowserSignIns(
   onSsoReturn: ReturnType<typeof createSsoHandlers>["complete"];
   onMcpOAuthReturn: ReturnType<typeof createMcpBrowserAuthHandlers>["complete"];
 } {
+  app.on("before-quit", registerModelSignIn(openExternal, reveal));
   const browserAuth = createBrowserAuthHandlers(openExternal, reveal);
   handleIpc("desktop.oauth.open", browserAuth.open);
   handleIpc("desktop.oauth.cancel", browserAuth.cancel);

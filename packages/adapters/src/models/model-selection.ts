@@ -22,12 +22,16 @@ import {
 } from "../cli-models/personal-cli-connections.js";
 import { approvedModelCreditOffering, modelCreditOfferings } from "../model-credits/offerings.js";
 import { availableModelCreditOfferings } from "../model-credits/routing.js";
+import type { ChatGptPlan } from "../providers/model/chatgpt-plan/plan.js";
+
 import type { ModelCredentialAuthKind } from "../runtime/pi/models/pi-catalog-availability.js";
 import {
   catalogModelAvailableForAuth,
   listAvailablePiCatalog,
+  modelAuthIsRestricted,
   modelCredentialAuthKindFromPlaintext,
   UNAVAILABLE_MODEL_FOR_AUTH_MESSAGE,
+  validateModelAuthAvailability,
 } from "../runtime/pi/models/pi-catalog-availability.js";
 import type {
   CodexLiveCatalog,
@@ -237,6 +241,7 @@ export type SpaceCatalogAuth = {
   secretIdByProvider: Partial<Record<string, string>>;
   secretIdByModel: Partial<Record<string, Partial<Record<string, string>>>>;
   /** Each read connection's per-model settings, so the catalog need not decrypt it again. */
+  plans?: ChatGptPlan[];
   modelSettingsBySecretId?: Partial<Record<string, Record<string, ModelSettings>>>;
 };
 
@@ -393,6 +398,10 @@ export async function modelCredentialAuthKindsForSpace(
       row,
       mode === "display" ? "catalog" : "selection",
     );
+    if (details?.kind === "oauth" && details.plan) {
+      empty.plans ??= [];
+      empty.plans.push(details.plan);
+    }
     if (details?.models) empty.modelSettingsBySecretId![secretId] = details.models;
     return details?.kind;
   };
@@ -421,39 +430,7 @@ export async function modelCredentialAuthKindsForSpace(
   return auth;
 }
 
-export function validateModelAuthAvailability(
-  provider: string,
-  modelId: string,
-  credentialPlaintext?: string,
-): string | undefined {
-  if (!credentialPlaintext) return undefined;
-  const parsed = parseModelSecret(credentialPlaintext);
-  if (parsed.kind === "cli") {
-    const requested = usableModelId(modelId);
-    if (!requested || !(parsed.enabledModelIds ?? []).includes(requested)) {
-      return "Choose a model offered by this local CLI connection.";
-    }
-    return undefined;
-  }
-  const authKind = modelCredentialAuthKindFromPlaintext(credentialPlaintext);
-  const catalogEntry = listPiCatalog().find(
-    (item) => item.provider === canonicalPiProviderId(provider) && item.id === modelId,
-  );
-  if (!catalogModelAvailableForAuth(provider, modelId, authKind, catalogEntry?.auth)) {
-    return UNAVAILABLE_MODEL_FOR_AUTH_MESSAGE;
-  }
-  return undefined;
-}
-
-function modelAuthIsRestricted(provider: string, modelId: string): boolean {
-  const entry = listPiCatalog().find(
-    (item) => item.provider === canonicalPiProviderId(provider) && item.id === modelId,
-  );
-  if (!entry) return false;
-  return (["oauth", "api_key", "openai_compatible", "disconnected"] as const).some(
-    (kind) => !catalogModelAvailableForAuth(provider, modelId, kind, entry.auth),
-  );
-}
+export { validateModelAuthAvailability };
 
 /**
  * Ready credential to save as the space default.
@@ -608,6 +585,7 @@ export async function prepareStoredModelAuth(
   // validateModelAuthAvailability already parsed the secret without throwing.
   if (
     message &&
+    provider === CHATGPT_OAUTH_PROVIDER &&
     (await codexLiveListsModel(live, userId, parseModelSecret(plaintext), modelId, liveOpts))
   ) {
     return { ref: secret.ciphertext, auth: { status: "ready" } };

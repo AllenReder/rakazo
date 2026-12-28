@@ -19,6 +19,7 @@ import { withDataRetention } from "../../models/endpoints/data-retention.js";
 import { withCyberAccessProgram } from "../../models/endpoints/daybreak.js";
 import { withVertexRouting } from "../../models/endpoints/google-vertex-routing.js";
 import type { turnMedia } from "../../models/endpoints/turn-media.js";
+import { CHATGPT_PLAN_PROVIDER } from "../../providers/model/chatgpt-plan/plan.js";
 import { piBuiltinModels } from "./models/pi-builtin-models.js";
 import { PiRuntimeCredentialStore, toOAuthCredential } from "./models/pi-credentials.js";
 import {
@@ -89,6 +90,10 @@ function configuredOpenRouterModel(
   };
 }
 
+export function runtimeProvider(provider: string) {
+  return provider === CHATGPT_PLAN_PROVIDER ? "openai" : canonicalPiProviderId(provider);
+}
+
 export function resolveRuntimeModel(modelConfig: AgentRunRequest["model"]): {
   provider: string;
   modelId: string;
@@ -100,7 +105,7 @@ export function resolveRuntimeModel(modelConfig: AgentRunRequest["model"]): {
   /** Live credential store; OAuth refreshes swap the credential mid-run. */
   credentials: PiRuntimeCredentialStore | undefined;
 } {
-  const provider = canonicalPiProviderId(
+  const provider = runtimeProvider(
     modelConfig.provider === "scripted" ? "openrouter" : modelConfig.provider,
   );
   const envDefaultModel = process.env.PI_DEFAULT_MODEL?.trim();

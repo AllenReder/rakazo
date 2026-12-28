@@ -2355,3 +2355,41 @@ it("opens an initial provider's connection that expired since settings last show
     await view.unmount();
   }
 });
+
+it("hands desktop sign-in the selected account and cancels it on leaving the form", async () => {
+  const signInModel = vi.fn(() => new Promise<null>(() => {}));
+  const cancelModel = vi.fn(async () => {});
+  vi.stubGlobal("rakazoDesktop", { oauth: { signInModel, cancelModel } });
+  models.list.mockResolvedValue([
+    deepseekEntry,
+    {
+      provider: "chatgpt-plan",
+      providerName: "ChatGPT plan",
+      id: "fixture-model",
+      label: "Fixture model",
+      auth: "oauth",
+      desktopSignIn: { usageUrl: "https://example.test/usage" },
+      oauthLabel: "Sign in with ChatGPT",
+    },
+  ]);
+  models.credentials.mockResolvedValue([deepseekCredential]);
+  const view = await renderSettings();
+  try {
+    await openPicker("Add fallback");
+    await choose("ChatGPT plan");
+    await click(buttons(view.container, "Sign in with ChatGPT")[0]);
+    expect(signInModel).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: "user-1",
+        spaceId: "space-1",
+        credentialId: null,
+        makeDefault: false,
+      }),
+    );
+    expect(models.beginOAuth).not.toHaveBeenCalled();
+    await manage();
+    expect(cancelModel).toHaveBeenCalledOnce();
+  } finally {
+    await view.unmount();
+  }
+});

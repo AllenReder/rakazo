@@ -10,6 +10,8 @@ import { SettingsScopeSchema, settingsScopeInput } from "../settings-scope.js";
 import { DeploymentModelSettingsSchema, DeploymentModelUpdateSchema } from "./deployment-model.js";
 import { MediaModelRoleSchema, MediaModelsViewSchema } from "./media-models.js";
 import {
+  DesktopModelGrantSchema,
+  DesktopModelIntentSchema,
   ModelApiProtocolSchema,
   ModelCatalogEntrySchema,
   ModelConnectInputSchema,
@@ -172,6 +174,12 @@ export const modelsRpc = {
         defaultModelId: z.string().optional(),
       }),
     ),
+    prepareDesktopSignIn: oc
+      .input(DesktopModelIntentSchema)
+      .output(z.object({ clientId: z.string().optional() })),
+    finishDesktopSignIn: oc
+      .input(DesktopModelIntentSchema.extend({ grant: DesktopModelGrantSchema }))
+      .output(ModelCredentialSchema),
     beginOAuth: oc
       .input(
         z.object({
@@ -229,7 +237,7 @@ export const modelsRpc = {
     /** Removes one connection, or every connection of the provider when older apps omit it. */
     disconnect: oc
       .input(z.object({ provider: z.string().trim().min(1), credentialId: Id.optional() }))
-      .output(z.object({ ok: z.literal(true) })),
+      .output(z.object({ ok: z.literal(true), revocationUnconfirmed: z.literal(true).optional() })),
     /** Admin choice of the model members without their own run on, over the environment's. */
     deployment: {
       get: oc.output(DeploymentModelSettingsSchema),

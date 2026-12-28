@@ -6,7 +6,11 @@ billing are often separate.
 
 ## ChatGPT
 
-**Yes, through ChatGPT sign-in.** Open **Settings → Models**, find **OpenAI Codex**, and choose
+For a personal server with one account and model billing disabled, open **Settings → Models → Add provider → ChatGPT plan** in Rakazo Desktop. Choose **Sign in with ChatGPT**, confirm the server address, and approve plan usage in your browser. The desktop app receives the callback on port 1455. If another login is using that port, finish it first.
+
+Rakazo transfers the grant to the selected server over HTTPS (HTTP is allowed on loopback). The server stores it with your other protected model credentials and handles refreshes. Once connected, select a model on desktop, web, or mobile. The choices come from the account's visible models supported by Pi at sign-in. This connection uses the public Responses API. Image generation and voice require their own connections. Review limits in [ChatGPT usage settings](https://chatgpt.com/settings/usage). See [OpenAI's self-hosting guide](https://developers.openai.com/siwc/token-sharing-open-source/self-hosted-vms).
+
+For the existing device-code connection, open **Settings → Models**, find **OpenAI Codex**, and choose
 **Sign in with ChatGPT**. You need an eligible plan with available Codex usage. Available models
 can differ from those in the ChatGPT app.
 

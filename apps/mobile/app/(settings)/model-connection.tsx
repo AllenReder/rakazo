@@ -71,7 +71,10 @@ import {
   MODEL_CONNECT_TIMEOUT_MS,
   modelConnectionRequest,
 } from "../../lib/models/model-connection-request";
-import { useConfirmModelDisconnect } from "../../lib/models/model-disconnect";
+import {
+  showRevocationWarning,
+  useConfirmModelDisconnect,
+} from "../../lib/models/model-disconnect";
 import { analyticsClient } from "../../lib/native/analytics-surface";
 import { native, useThemedStyles } from "../../lib/native/native";
 import { useScreenHeader } from "../../lib/navigation/screen-header";
@@ -422,10 +425,11 @@ export default function ModelConnection() {
     clearFeedback();
     setPending("disconnect");
     try {
-      await rpc("models/disconnect", {
+      const result = await rpc("models/disconnect", {
         provider: selected?.provider ?? credential.provider,
         credentialId: credential.id,
       });
+      showRevocationWarning(result);
       publishFeedback("connection", {
         notice: t`Disconnected ${ph({ provider: selectedProviderLabel })}.`,
       });
@@ -871,7 +875,13 @@ export default function ModelConnection() {
             onConnect={() => void connectKey()}
           />
         ) : null}
-        {selected.auth === "oauth" && !subscriptionSignIn ? (
+        {selected.desktopSignIn ? (
+          <Text style={styles.secondary}>
+            {needsSignInControl
+              ? t`Sign in from Rakazo Desktop on your computer.`
+              : t`Using ChatGPT plan`}
+          </Text>
+        ) : selected.auth === "oauth" && !subscriptionSignIn ? (
           <Text style={styles.secondary}>
             {t`This subscription sign-in is not available in Rakazo yet. Use a deployment credential or choose another provider.`}
           </Text>

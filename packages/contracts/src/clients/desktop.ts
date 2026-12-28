@@ -1,5 +1,6 @@
 import type { PageAbility } from "../artifacts/page-abilities.js";
 import type { MacMessagesOperation } from "../mac-messages/mac-messages.js";
+import type { DesktopModelIntent, ModelCredential } from "../models/model-connections.js";
 import type {
   CalendarOperation,
   CalendarResponse,
@@ -380,6 +381,8 @@ export interface RakazoDesktop {
   };
   update: RakazoDesktopUpdate;
   oauth: {
+    signInModel?: (intent: DesktopModelIntent) => Promise<ModelCredential | null>;
+    cancelModel?: () => Promise<void>;
     /**
      * Open system-browser auth. A redirect_uri must be HTTP loopback with state;
      * URLs without a redirect use backend polling. Optional for older desktops.

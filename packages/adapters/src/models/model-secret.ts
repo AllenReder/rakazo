@@ -15,6 +15,8 @@ import {
   parseModelHeaders,
   parseThinkingLevels,
 } from "@rakazo/contracts";
+import type { ChatGptPlan } from "../providers/model/chatgpt-plan/plan.js";
+import { ChatGptPlanSchema } from "../providers/model/chatgpt-plan/plan.js";
 import type { ListedModelDetails } from "./endpoints/listed-model-details.js";
 import { ListedModelDetailsSchema, listedDetails } from "./endpoints/listed-model-details.js";
 
@@ -52,13 +54,18 @@ function serializedModelSettings(secret: StoredModelSettings): StoredModelSettin
 }
 
 /** Model settings a connection keeps when its sign-in is refreshed, retired or replaced. */
-export type KeptModelSettings = StoredModelSettings & { maxTokens?: number; daybreak?: true };
+export type KeptModelSettings = StoredModelSettings & {
+  maxTokens?: number;
+  daybreak?: true;
+  plan?: ChatGptPlan;
+};
 
 export function keptModelSettings(secret: StoredModelSecret | undefined): KeptModelSettings {
   if (!secret) return {};
   return {
     ...(secret.maxTokens !== undefined ? { maxTokens: secret.maxTokens } : {}),
     ...(secret.kind === "oauth" && secret.daybreak ? { daybreak: true as const } : {}),
+    ...(secret.kind === "oauth" && secret.plan ? { plan: secret.plan } : {}),
     ...serializedModelSettings(secret),
   };
 }
@@ -92,6 +99,7 @@ export type StoredModelSecret =
       reconnectRequired: true;
       maxTokens?: number;
       daybreak?: true;
+      plan?: ChatGptPlan;
     } & StoredModelSettings)
   | ({
       kind: "oauth";
@@ -101,6 +109,7 @@ export type StoredModelSecret =
       signInExpiresAt?: number;
       maxTokens?: number;
       daybreak?: true;
+      plan?: ChatGptPlan;
     } & StoredModelSettings)
   | ({
       kind: "openai_compatible";
@@ -278,12 +287,14 @@ export function parseModelSecret(plaintext: string): StoredModelSecret {
     const maxTokens = parsedMaxTokens(parsed.maxTokens);
     const models = parsedModelSettings(parsed.models);
     const daybreak = parsed.daybreak === true ? { daybreak: true as const } : {};
+    const plan = parsed.plan ? { plan: ChatGptPlanSchema.parse(parsed.plan) } : {};
     if (parsed.reconnectRequired === true) {
       return {
         kind: "oauth",
         reconnectRequired: true,
         ...(maxTokens !== undefined ? { maxTokens } : {}),
         ...daybreak,
+        ...plan,
         ...models,
       };
     }
@@ -297,6 +308,7 @@ export function parseModelSecret(plaintext: string): StoredModelSecret {
       ...(signInExpiresAt !== undefined ? { signInExpiresAt } : {}),
       ...(maxTokens !== undefined ? { maxTokens } : {}),
       ...daybreak,
+      ...plan,
       ...models,
     };
   }
@@ -318,12 +330,14 @@ export function serializeModelSecret(secret: StoredModelSecret): string {
   if (secret.kind === "oauth") {
     const models = serializedModelSettings(secret);
     const daybreak = secret.daybreak === true ? { daybreak: true as const } : {};
+    const plan = secret.plan ? { plan: secret.plan } : {};
     if (secret.reconnectRequired)
       return JSON.stringify({
         kind: "oauth",
         reconnectRequired: true,
         ...(secret.maxTokens !== undefined ? { maxTokens: secret.maxTokens } : {}),
         ...daybreak,
+        ...plan,
         ...models,
       });
     const signInExpiresAt = parsedSignInExpiresAt(secret.signInExpiresAt);
@@ -331,6 +345,7 @@ export function serializeModelSecret(secret: StoredModelSecret): string {
       secret.maxTokens === undefined &&
       !models.models &&
       signInExpiresAt === undefined &&
+      !secret.plan &&
       !secret.daybreak
     ) {
       return JSON.stringify(secret.credential);
@@ -341,6 +356,7 @@ export function serializeModelSecret(secret: StoredModelSecret): string {
       ...(signInExpiresAt !== undefined ? { signInExpiresAt } : {}),
       ...(secret.maxTokens !== undefined ? { maxTokens: secret.maxTokens } : {}),
       ...daybreak,
+      ...plan,
       ...models,
     });
   }
@@ -418,7 +434,11 @@ export function secretValuesToRedact(secret: StoredModelSecret): string[] {
       ),
     ].filter((value): value is string => Boolean(value));
   if (secret.reconnectRequired) return [];
-  return [secret.credential.access, secret.credential.refresh].filter(Boolean);
+  return [
+    secret.credential.access,
+    secret.credential.refresh,
+    typeof secret.credential.idToken === "string" ? secret.credential.idToken : "",
+  ].filter(Boolean);
 }
 
 const STORED_MODEL_SECRET_BILLING = {

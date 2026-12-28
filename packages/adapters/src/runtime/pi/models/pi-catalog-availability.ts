@@ -1,4 +1,6 @@
+import { canonicalPiProviderId, usableModelId } from "@rakazo/contracts";
 import { parseModelSecret } from "../../../models/model-secret.js";
+import { CHATGPT_PLAN_PROVIDER } from "../../../providers/model/chatgpt-plan/plan.js";
 import type { PiCatalogAuth, PiCatalogEntry } from "./pi-models.js";
 import { listPiCatalog } from "./pi-models.js";
 import { CHATGPT_OAUTH_PROVIDER } from "./pi-oauth.js";
@@ -50,5 +52,45 @@ export function listAvailablePiCatalog(
       authByModel[entry.provider]?.[entry.id] ?? authByProvider[entry.provider] ?? "disconnected",
       entry.auth,
     ),
+  );
+}
+
+export function validateModelAuthAvailability(
+  provider: string,
+  modelId: string,
+  credentialPlaintext?: string,
+): string | undefined {
+  if (!credentialPlaintext) return undefined;
+  const parsed = parseModelSecret(credentialPlaintext);
+  if (provider === CHATGPT_PLAN_PROVIDER) {
+    return parsed.kind === "oauth" && parsed.plan?.models.some((entry) => entry.id === modelId)
+      ? undefined
+      : UNAVAILABLE_MODEL_FOR_AUTH_MESSAGE;
+  }
+  if (parsed.kind === "cli") {
+    const requested = usableModelId(modelId);
+    if (!requested || !(parsed.enabledModelIds ?? []).includes(requested)) {
+      return "Choose a model offered by this local CLI connection.";
+    }
+    return undefined;
+  }
+  const authKind = modelCredentialAuthKindFromPlaintext(credentialPlaintext);
+  const catalogEntry = listPiCatalog().find(
+    (item) => item.provider === canonicalPiProviderId(provider) && item.id === modelId,
+  );
+  if (!catalogModelAvailableForAuth(provider, modelId, authKind, catalogEntry?.auth)) {
+    return UNAVAILABLE_MODEL_FOR_AUTH_MESSAGE;
+  }
+  return undefined;
+}
+
+export function modelAuthIsRestricted(provider: string, modelId: string): boolean {
+  if (provider === CHATGPT_PLAN_PROVIDER) return true;
+  const entry = listPiCatalog().find(
+    (item) => item.provider === canonicalPiProviderId(provider) && item.id === modelId,
+  );
+  if (!entry) return false;
+  return (["oauth", "api_key", "openai_compatible", "disconnected"] as const).some(
+    (kind) => !catalogModelAvailableForAuth(provider, modelId, kind, entry.auth),
   );
 }

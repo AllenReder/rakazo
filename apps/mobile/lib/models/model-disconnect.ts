@@ -7,6 +7,11 @@ import { Alert } from "react-native";
 import { rpc } from "../api/api";
 import { currentSessionGeneration } from "../api/session";
 
+export function showRevocationWarning(result: { revocationUnconfirmed?: boolean }) {
+  if (result?.revocationUnconfirmed)
+    Alert.alert(t`Disconnected locally. Remove Rakazo in ChatGPT settings to confirm revocation.`);
+}
+
 /** Prepares one native confirmation at a time and cancels it when the screen loses focus. */
 export function useConfirmModelDisconnect() {
   const active = useRef<AbortController | null>(null);

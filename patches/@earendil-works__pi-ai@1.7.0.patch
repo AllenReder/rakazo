@@ -1,0 +1,137 @@
+diff --git a/dist/auth/oauth/openai-chatgpt.js b/dist/auth/oauth/openai-chatgpt.js
+index a351c28f6972d3ede55ca09f812778a787ce6f16..a5b09f1f4235612d4e841ede35c596d8a9e4d1cf 100644
+--- a/dist/auth/oauth/openai-chatgpt.js
++++ b/dist/auth/oauth/openai-chatgpt.js
+@@ -27,7 +27,7 @@ const EXPIRY_MARGIN_MS = 3 * 60 * 1000;
+ function randomValue() {
+     return randomBytes(32).toString("base64url");
+ }
+-function authorizationResultFromCallback(url, expectedState) {
++function authorizationResultFromCallback(url, expectedState, registeredClientId) {
+     const code = url.searchParams.get("code");
+     if (!code)
+         throw new Error("Missing authorization code");
+@@ -36,8 +36,10 @@ function authorizationResultFromCallback(url, expectedState) {
+         throw new Error("Missing OAuth state");
+     if (state !== expectedState)
+         throw new Error("OAuth state mismatch");
+-    const clientId = url.searchParams.get("client_id")?.trim();
+-    if (!clientId)
++    const clientId = url.searchParams.get("client_id")?.trim() ?? registeredClientId;
++    if (registeredClientId && registeredClientId !== clientId)
++        throw new Error("OpenAI OAuth client changed");
++    if (!clientId || clientId === DYNAMIC_CLIENT_ID)
+         throw new Error("OpenAI OAuth registration callback did not contain an issued client ID");
+     return { code, clientId };
+ }
+@@ -62,7 +64,7 @@ function sendHtml(response, status, body) {
+     response.writeHead(status, { "Content-Type": "text/html; charset=utf-8" });
+     response.end(body);
+ }
+-function startCallbackServer(expectedState) {
++function startCallbackServer(expectedState, registeredClientId) {
+     return new Promise((resolve, reject) => {
+         let resolveResult;
+         let rejectResult;
+@@ -73,7 +75,7 @@ function startCallbackServer(expectedState) {
+         const server = createServer((request, response) => {
+             try {
+                 const url = new URL(request.url || "", REDIRECT_URI);
+-                if (url.pathname !== CALLBACK_PATH) {
++                if (request.method !== "GET" || request.headers.host !== new URL(REDIRECT_URI).host || url.origin !== new URL(REDIRECT_URI).origin || url.pathname !== CALLBACK_PATH || url.searchParams.get("state") !== expectedState) {
+                     sendHtml(response, 404, oauthErrorHtml("Callback route not found."));
+                     return;
+                 }
+@@ -85,7 +87,7 @@ function startCallbackServer(expectedState) {
+                 }
+                 let authorizationResult;
+                 try {
+-                    authorizationResult = authorizationResultFromCallback(url, expectedState);
++                    authorizationResult = authorizationResultFromCallback(url, expectedState, registeredClientId);
+                 }
+                 catch (error) {
+                     const message = error instanceof Error ? error.message : "Invalid callback";
+@@ -100,7 +102,7 @@ function startCallbackServer(expectedState) {
+             }
+         });
+         server.once("error", reject);
+-        server.listen(CALLBACK_PORT, CALLBACK_HOST, () => {
++        server.listen(CALLBACK_PORT, "127.0.0.1", () => {
+             server.removeListener("error", reject);
+             server.on("error", rejectResult);
+             resolve({ server, result });
+@@ -115,6 +117,7 @@ async function requestToken(body, signal) {
+             "content-type": "application/x-www-form-urlencoded",
+         },
+         body,
++        redirect: "error",
+         signal,
+     });
+     if (!response.ok) {
+@@ -167,7 +170,7 @@ async function exchangeAuthorizationCode(code, verifier, clientId, signal) {
+     if (typeof token.id_token !== "string" || token.id_token.trim().length === 0) {
+         throw new Error("OpenAI OAuth token response did not contain an ID token");
+     }
+-    return credentialFromTokenResponse(token, clientId);
++    return { ...credentialFromTokenResponse(token, clientId), idToken: token.id_token };
+ }
+ async function refreshAccessToken(credential, signal) {
+     const clientId = credential.clientId;
+@@ -196,15 +199,15 @@ async function loginOpenAIChatGPT(interaction, options) {
+     const nonce = randomValue();
+     // Without this server, the browser's callback would reach whatever else holds the port (another
+     // pending login or the Codex CLI), which rejects it as a state mismatch. Fail with a clear error instead.
+-    const callback = await startCallbackServer(state).catch((error) => {
++    const callback = await startCallbackServer(state, options?.registeredClientId).catch((error) => {
+         if (!(error instanceof Error && "code" in error && error.code === "EADDRINUSE"))
+             throw error;
+         throw new Error(`Port ${CALLBACK_PORT} is in use, probably by an unfinished login in another pi session or by the Codex CLI. Cancel that login and try again.`);
+     });
+     const authorizationUrl = new URL(AUTHORIZE_URL);
+     authorizationUrl.search = new URLSearchParams({
+-        client_id: DYNAMIC_CLIENT_ID,
+-        agent_name_hint: options?.agentName ?? AGENT_NAME_HINT,
++        client_id: options?.registeredClientId ?? DYNAMIC_CLIENT_ID,
++        ...(options?.registeredClientId ? {} : { agent_name_hint: options?.agentName ?? AGENT_NAME_HINT }),
+         ext_agent_host_id: hostId,
+         response_type: "code",
+         redirect_uri: REDIRECT_URI,
+@@ -232,7 +235,7 @@ async function loginOpenAIChatGPT(interaction, options) {
+     try {
+         const result = await Promise.race([callback.result, manualCode]);
+         interaction.notify({ type: "progress", message: "Exchanging authorization code for tokens..." });
+-        return await exchangeAuthorizationCode(result.code, verifier, result.clientId, interaction.signal);
++        return { ...await exchangeAuthorizationCode(result.code, verifier, result.clientId, interaction.signal), nonce };
+     }
+     catch (error) {
+         if (interaction.signal.aborted)
+diff --git a/dist/auth/types.d.ts b/dist/auth/types.d.ts
+index 7bd4423e6772a4bf4c126a82a5e06aa54eb8588c..36f50368a0732d9afcf45dfa5d65b341dafcf881 100644
+--- a/dist/auth/types.d.ts
++++ b/dist/auth/types.d.ts
+@@ -211,6 +211,7 @@ export interface LoginOptions {
+      * Codex originator. Defaults to pi's own name.
+      */
+     agentName?: string;
++    registeredClientId?: string;
+ }
+ /**
+  * OAuth auth. The `refresh`/`toAuth` split lets `Models` own the locked
+diff --git a/dist/oauth.d.ts b/dist/oauth.d.ts
+index ff43b9a8c7c60a2ecc235cca5a6d6807d68c2d18..f0db94f49da1016c7c7f6d4226a5ad566074e8c8 100644
+--- a/dist/oauth.d.ts
++++ b/dist/oauth.d.ts
+@@ -1,3 +1,4 @@
++export { openaiChatGPTOAuth } from "./auth/oauth/openai-chatgpt.js";
+ /** Type-only compatibility entry point for coding-agent extension OAuth declarations. */
+ export type { OAuthAuthInfo, OAuthCredentials, OAuthDeviceCodeInfo, OAuthLoginCallbacks, OAuthPrompt, OAuthSelectOption, OAuthSelectPrompt, } from "./compat/extension-oauth-types.ts";
+ //# sourceMappingURL=oauth.d.ts.map
+\ No newline at end of file
+diff --git a/dist/oauth.js b/dist/oauth.js
+index 672e495f15da63fe79044cd37f60b311a66ab2e1..86888e9f0c2da98684948ecd962378550dc8793c 100644
+--- a/dist/oauth.js
++++ b/dist/oauth.js
+@@ -1,2 +1,3 @@
++export { openaiChatGPTOAuth } from "./auth/oauth/openai-chatgpt.js";
+ export {};
+ //# sourceMappingURL=oauth.js.map

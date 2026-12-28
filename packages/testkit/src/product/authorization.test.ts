@@ -402,6 +402,28 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ],
       ["models/organizationConnections/remove", { id: "missing-connection" }],
       ["models/connect", { provider: "test", apiKey: "not-a-real-key" }],
+      [
+        "models/prepareDesktopSignIn",
+        { credentialId: null, makeDefault: false, userId: "member", spaceId: "space" },
+      ],
+      [
+        "models/finishDesktopSignIn",
+        {
+          credentialId: null,
+          makeDefault: false,
+          userId: "member",
+          spaceId: "space",
+          grant: {
+            access: "access",
+            refresh: "refresh",
+            expires: 123,
+            clientId: "client",
+            idToken: "id",
+            nonce: "nonce",
+            scopes: [],
+          },
+        },
+      ],
       ["models/beginOAuth", { provider: "openai-codex" }],
       ["models/submitOAuthCode", { loginId: "missing-login", code: "fake-code" }],
       ["models/completeOAuth", { loginId: "missing-login" }],
