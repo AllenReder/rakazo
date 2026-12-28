@@ -22,6 +22,7 @@ import {
   userVisibleMessages,
   withLiveStreamingProgress,
 } from "@rakazo/core";
+import { wrapBareLinks } from "@rakazo/core/user-markdown";
 import { t } from "../i18n.js";
 import { settleMarkdown } from "./live-markdown.js";
 import type { MiniChatUpdate } from "./protocol.js";
@@ -82,7 +83,7 @@ function miniRow(message: ThreadMessage, { userId, splitReplies, cache }: Viewer
   }
   // Without a blank line, Markdown reads the next block as the end of the last list or table.
   let body = parts.join(bot ? "\n\n" : "\n").trim();
-  if (bot && isLiveMessage(message)) body = settleMarkdown(body);
+  if (bot) body = wrapBareLinks(isLiveMessage(message) ? settleMarkdown(body) : body);
   const markdown = bot && body !== "";
   if (!body) {
     if (!isDurableMessage(message)) return;
