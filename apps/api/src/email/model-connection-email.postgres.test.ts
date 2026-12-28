@@ -29,10 +29,11 @@ import {
 const dbTests = process.env.VERIFY_DATABASE && process.env.DATABASE_URL ? describe : describe.skip;
 const WEB_ORIGIN = "https://app.example.test";
 type LifecycleJob = BackgroundJobPayloads["email.lifecycle"];
+const { plans: PLANS } = billingConfiguration()!;
+const STARTER_MICROS = BigInt(PLANS.trial.includedCreditCents) * 10_000n;
+const PLAN_CREDIT_MICROS = BigInt(PLANS.standard.includedCreditCents) * 10_000n;
 
 dbTests("model connection email", () => {
-  const { trial: trialPlan, standard } = billingConfiguration()!.plans;
-  const starterMicros = BigInt(trialPlan.includedCreditCents) * 10_000n;
   const stamp = `connect-${process.pid}-${Date.now()}`;
   const ids: string[] = [];
   const provider = new BillingEmulator({ modelCredits: true, namespace: stamp });
@@ -120,7 +121,7 @@ dbTests("model connection email", () => {
     const subscriptionId = provider.completeByokCheckout(customer);
     if (!unified) {
       const sub = provider.subscriptions.find((s) => s.subscriptionId === subscriptionId);
-      if (sub) sub.byokPriceCents = standard.legacyPriceCents!.month;
+      if (sub) sub.byokPriceCents = 1500;
     }
     if (!trial) provider.setStatus(customer, "active");
     await service.sync(customer);
@@ -161,7 +162,7 @@ dbTests("model connection email", () => {
     ]);
     expect(await balance(id)).toBe(0n);
     await send(added[0]!.payload as LifecycleJob);
-    expect(await balance(id)).toBe(starterMicros);
+    expect(await balance(id)).toBe(STARTER_MICROS);
   });
 
   it("queues one job a day after an own-key plan starts, grants the credit and mails it once", async () => {
@@ -187,7 +188,7 @@ dbTests("model connection email", () => {
 
     const [message, ...extra] = sentTo(id);
     expect(extra).toHaveLength(0);
-    expect(await balance(id)).toBe(PLAN_ALLOWANCE_MICROS + starterMicros);
+    expect(await balance(id)).toBe(PLAN_ALLOWANCE_MICROS + STARTER_MICROS);
     expect(message!.subject).toBe("Test subject");
     expect(message!.text).toContain(`${WEB_ORIGIN}/app`);
     expect(message!.text).toContain(`${WEB_ORIGIN}/sign-in?next=%2Fonboarding%2Fmodel`);
@@ -205,10 +206,10 @@ dbTests("model connection email", () => {
 
   it("skips the reminder after the trial owner has tried the starter credits", async () => {
     const { id, job } = await subscriber("tried", billing, true);
-    expect(await balance(id)).toBe(starterMicros);
+    expect(await balance(id)).toBe(STARTER_MICROS);
     await prisma.modelCreditLot.updateMany({
       where: { organizationId: id },
-      data: { usedMicros: 1n, availableMicros: starterMicros - 1n },
+      data: { usedMicros: 1n, availableMicros: 1_999_999n },
     });
     await send(job);
     expect(sentTo(id)).toHaveLength(0);
@@ -229,8 +230,7 @@ dbTests("model connection email", () => {
       message: { subject: "Test", text: "Test", html: "<p>Test</p>" },
     });
     expect(sentTo(id)).toHaveLength(0);
-    // Keeps its monthly unified allowance without adding a BYOK starter grant.
-    expect(await balance(id)).toBe(BigInt(standard.includedCreditCents) * 10_000n);
+    expect(await balance(id)).toBe(PLAN_CREDIT_MICROS);
   });
 
   it("drops the job once the owner has connected a model", async () => {
@@ -309,7 +309,7 @@ dbTests("model connection email", () => {
     });
     await send(job);
     expect(sentTo(id)).toHaveLength(1);
-    expect(await balance(id)).toBe(starterMicros + 1n);
+    expect(await balance(id)).toBe(STARTER_MICROS + 1n);
   });
 
   it("writes only to a verified, active owner who has not opted out, of an organization that is staying", async () => {
@@ -364,7 +364,7 @@ dbTests("model connection email", () => {
     await send(job);
     expect(sentTo(id)).toHaveLength(1);
     // The credit came with the first try; the mail that announces it followed after the gap.
-    expect(await balance(id)).toBe(PLAN_ALLOWANCE_MICROS + starterMicros);
+    expect(await balance(id)).toBe(PLAN_ALLOWANCE_MICROS + STARTER_MICROS);
   });
 
   it("lets only one of two different mails racing for the same person through", async () => {

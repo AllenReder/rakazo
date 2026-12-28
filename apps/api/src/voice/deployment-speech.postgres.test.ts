@@ -1,5 +1,5 @@
 import type { Actor } from "@rakazo/contracts";
-import { asSystem, billingConfiguration, createDb, runAsTenant } from "@rakazo/db";
+import { asSystem, createDb, runAsTenant } from "@rakazo/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { VoiceDeps } from "../calls/voice.js";
 import { effectiveVoiceStatus, synthesizeVoice, transcribeVoice } from "../calls/voice.js";
@@ -10,21 +10,18 @@ suite("hosted speech dispatch (PostgreSQL, offline adapter)", () => {
   let db: ReturnType<typeof createDb>;
   let deps: VoiceDeps;
   const actor = { userId: "fake-speech-user", spaceId: "fake-speech-space" } as Actor;
-  const { plans, allowances } = billingConfiguration()!;
-  const cents = plans.standard.monthlyPriceCents;
-  const allowanceMicros = cents * 100 * allowances.speechPercent;
   const price = {
     model: "fake-model",
     unit: "characters",
     microsPerUnit: 1,
-    // An unresolved request and any settled usage must exclude a second reservation.
-    maxRequestMicros: allowanceMicros / 2,
+    maxRequestMicros: 2_000_000,
     source: "https://pricing.example/speech",
     version: "test-v1",
   };
   const suffix = `${process.pid}-${Date.now()}`;
   const organizations: string[] = [];
   let settings: { modelCreditsEnabled: boolean } | null;
+  /** A Space whose organization is on Standard, whose included credits pay for speech. */
   async function plannedSpace(spaceId: string) {
     const system = asSystem(db.prisma);
     const organizationId = `fake-speech-organization-${spaceId}-${suffix}`;
@@ -42,9 +39,10 @@ suite("hosted speech dispatch (PostgreSQL, offline adapter)", () => {
       data: {
         organizationId,
         customerId: `fake-customer-${organizationId}`,
+        subscriptionId: `fake-subscription-${organizationId}`,
         status: "active",
         byokTier: "standard",
-        byokPriceCents: cents,
+        byokPriceCents: 2_000,
         byokInterval: "month",
         currentPeriodStartsAt: new Date(Date.now() - 86_400_000),
         currentPeriodEndsAt: new Date(Date.now() + 29 * 86_400_000),
@@ -96,7 +94,7 @@ suite("hosted speech dispatch (PostgreSQL, offline adapter)", () => {
     await db.pool.end();
   });
   it.each(["synthesize", "transcribe"] as const)(
-    "admits an affordable %s even when the other operation exceeds the remaining allowance",
+    "admits an affordable %s even when the other operation costs more than the credits",
     async (operation) => {
       const tenant = {
         userId: `fake-speech-${operation}`,
@@ -113,14 +111,8 @@ suite("hosted speech dispatch (PostgreSQL, offline adapter)", () => {
             ...deployment,
             pricing: {
               ...deployment.pricing,
-              synthesize: {
-                ...deployment.pricing.synthesize,
-                maxRequestMicros: allowanceMicros + 1,
-              },
-              transcribe: {
-                ...deployment.pricing.transcribe,
-                maxRequestMicros: allowanceMicros + 1,
-              },
+              synthesize: { ...deployment.pricing.synthesize, maxRequestMicros: 5_000_000 },
+              transcribe: { ...deployment.pricing.transcribe, maxRequestMicros: 5_000_000 },
               [operation]: { ...deployment.pricing[operation], maxRequestMicros: 10 },
             },
           },
@@ -165,7 +157,9 @@ suite("hosted speech dispatch (PostgreSQL, offline adapter)", () => {
           })
         ).text,
       ).toBeTruthy();
-      await expect(synthesizeVoice(deps, actor, { text: "Over allowance" })).rejects.toMatchObject({
+      await expect(
+        synthesizeVoice(deps, actor, { text: "Over the credits" }),
+      ).rejects.toMatchObject({
         name: "NoVoiceConfigured",
         reason: "key",
       });
@@ -182,13 +176,18 @@ suite("hosted speech dispatch (PostgreSQL, offline adapter)", () => {
         state: "estimated",
         accountedMicros: BigInt("Synthetic sample".length),
       },
-      {
-        ...owner,
-        operation: "transcribe",
-        state: "unresolved",
-        accountedMicros: BigInt(price.maxRequestMicros),
-      },
+      { ...owner, operation: "transcribe", state: "unresolved", accountedMicros: 2_000_000n },
     ]);
-    expect(await system.billingEntry.count()).toBe(0);
+    const organizationId = organizations.at(-1)!;
+    expect(
+      await system.billingEntry.findMany({
+        where: { organizationId, kind: "speech" },
+        orderBy: { createdAt: "asc" },
+        select: { amountMicros: true, pending: true },
+      }),
+    ).toEqual([
+      { amountMicros: -BigInt("Synthetic sample".length), pending: false },
+      { amountMicros: -2_000_000n, pending: false },
+    ]);
   });
 });
