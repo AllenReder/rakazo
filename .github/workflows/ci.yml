@@ -60,10 +60,11 @@ jobs:
     uses: ./.github/workflows/desktop-macos-screenshot.yml
 
   # Pull requests run these on Depot (.depot/workflows/ci.yml calls the same file), which leaves
-  # GitHub's runners for Web E2E, native computer, publishing and deploys.
+  # GitHub's runners for Web E2E, native computer, publishing and deploys. The fork has no Depot, so
+  # pull requests into personal run them here.
   tests:
     name: Tests
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || github.base_ref == 'personal'
     uses: ./.github/workflows/test-suites.yml
     with:
       runner: ubuntu-latest
