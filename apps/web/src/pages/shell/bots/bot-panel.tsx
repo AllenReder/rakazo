@@ -34,6 +34,7 @@ import { Suspense, useEffect, useId, useRef, useState } from "react";
 import { BotEmailAddressField, BotEmailRecipients } from "../../../components/BotEmailAddressField";
 import { ComputerAwake } from "../../../components/computers/ComputerAwake";
 import { ComputerHomeVersions } from "../../../components/computers/ComputerHomeVersions";
+import { ComputerTimeLimit } from "../../../components/computers/ComputerTimeLimit";
 import { ErrorBoundary, lazyOverlay, SectionLoadFailed } from "../../../components/ErrorBoundary";
 import { PagesList } from "../../../components/pages/PagesList";
 import { botProfilePatch } from "../../../lib/bots/bot-profile-patch";
@@ -247,7 +248,7 @@ export function BotSettings({
   const catalogQuery = useQuery({ ...queries.models.list.queryOptions(), ...refresh });
   const meQuery = useQuery({ ...queries.me.queryOptions(), ...refresh });
   const credentials = credentialsQuery.data ?? NO_CREDENTIALS;
-  const catalog = catalogQuery.data ?? NO_CATALOG;
+  const catalog = (catalogQuery.data ?? NO_CATALOG).map(localizeModelEntry);
   const me = meQuery.data ?? null;
   // A failed catalog load must not clear an existing thinkingLevel override on save.
   const modelMetaReady =
@@ -334,12 +335,7 @@ export function BotSettings({
     defaultThinkingLevel,
     pickedModelKey,
     savedThinkingLevel,
-  } = botModelState({
-    credentials,
-    catalog: catalog.map(localizeModelEntry),
-    me,
-    modelKey,
-  });
+  } = botModelState({ credentials, catalog, me, modelKey });
   const lockedModel = useMemberLimits().model;
   const models = routines?.routines.length
     ? routineModels({
@@ -351,11 +347,9 @@ export function BotSettings({
       })
     : undefined;
   const lockedModelLabel = lockedModel
-    ? (catalog
-        .map(localizeModelEntry)
-        .find(
-          (entry) => entry.provider === lockedModel.provider && entry.id === lockedModel.modelId,
-        )?.label ?? lockedModel.modelId)
+    ? (catalog.find(
+        (entry) => entry.provider === lockedModel.provider && entry.id === lockedModel.modelId,
+      )?.label ?? lockedModel.modelId)
     : undefined;
 
   async function executeSave(
@@ -761,7 +755,10 @@ export function BotSettings({
         </div>
         <div className="space-y-6">
           {computer ? (
-            <PanelSection label={<Trans>Computer</Trans>}>{computer}</PanelSection>
+            <PanelSection label={<Trans>Computer</Trans>}>
+              {computer}
+              <ComputerTimeLimit botId={bot.id} />
+            </PanelSection>
           ) : null}
           {routines ? (
             <PanelSection

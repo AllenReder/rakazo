@@ -1,6 +1,7 @@
 import { telegramLaunch } from "./telegram/startup";
 import "./zod-config";
 import "./monitoring-bootstrap";
+import { useLingui } from "@lingui/react/macro";
 import { rememberSignupAttribution } from "@rakazo/core/signup-attribution";
 import { BotAvatarActivityProvider, Toaster, TooltipProvider } from "@rakazo/ui-web";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -71,6 +72,12 @@ function AppearanceSync() {
   return null;
 }
 
+/** The toast library names its region in English unless told otherwise. */
+function LocalizedToaster() {
+  const { t } = useLingui();
+  return <Toaster containerAriaLabel={t`Notifications`} />;
+}
+
 createRoot(document.getElementById("root")!, { onCaughtError: reportCaughtReactError }).render(
   <StrictMode>
     <PerformanceProbe />
@@ -100,7 +107,7 @@ createRoot(document.getElementById("root")!, { onCaughtError: reportCaughtReactE
                 )}
               </BotAvatarActivityProvider>
             </TooltipProvider>
-            <Toaster />
+            <LocalizedToaster />
           </DesktopUpdatesProvider>
         </QueryClientProvider>
       </BrowserRouter>

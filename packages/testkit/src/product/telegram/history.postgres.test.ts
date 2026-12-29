@@ -355,6 +355,8 @@ describe.skipIf(!process.env.VERIFY_DATABASE)("Telegram history", () => {
       (await rpc("threads/get", { botId })).messages.findLast((m) => m.role === "user")
         ?.replyToMessageId,
     ).toBe(message.id);
+    // Its answer arrives on its own time, and must not land among the messages counted below.
+    await delivered(from, "tea first");
 
     await splitReplies(false);
     const next = telegram.requests.length;
