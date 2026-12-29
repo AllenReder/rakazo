@@ -25,8 +25,9 @@ interface WorkflowJob {
   outputs?: Record<string, string>;
   uses?: string;
   "runs-on"?: string;
+  env?: Record<string, string>;
   permissions?: Record<string, string>;
-  strategy?: { matrix?: { arch?: string[]; include?: Array<Record<string, string>> } };
+  strategy?: { matrix?: { arch?: string; include?: Array<Record<string, string>> } };
   steps: WorkflowStep[];
   concurrency?: { group: string; queue?: string; "cancel-in-progress": boolean };
 }
@@ -59,14 +60,22 @@ describe("server image publish workflow", () => {
   it("builds every architecture natively instead of emulating arm64", () => {
     expect(workflowText).not.toContain("setup-qemu-action");
     const build = workflow.jobs.build;
-    expect(build["runs-on"]).toContain("matrix.runner");
-    expect(build.strategy?.matrix?.arch).toEqual(["amd64", "arm64"]);
-    const runners = Object.fromEntries(
-      (build.strategy?.matrix?.include ?? [])
-        .filter((entry) => entry.arch !== undefined)
-        .map((entry) => [entry.arch, entry.runner]),
+    expect(build["runs-on"]).toBe(
+      "${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}",
     );
-    expect(runners).toEqual({ amd64: "ubuntu-latest", arm64: "ubuntu-24.04-arm" });
+    expect(build.strategy?.matrix?.arch).toBe("${{ fromJSON(needs.check.outputs.architectures) }}");
+  });
+
+  it("builds only amd64 for personal and both architectures for every other ref", () => {
+    expect(workflow.jobs.check.outputs?.architectures).toBe(
+      `\${{ github.ref == 'refs/heads/personal' && '["amd64"]' || '["amd64","arm64"]' }}`,
+    );
+    const depot = workflow.jobs["build-depot"];
+    expect(depot.env?.PLATFORMS).toBe(
+      "linux/${{ join(fromJSON(needs.check.outputs.architectures), ',linux/') }}",
+    );
+    const build = depot.steps.find((step) => step.uses?.startsWith("depot/build-push-action@"));
+    expect(build?.with?.platforms).toBe("${{ env.PLATFORMS }}");
   });
 
   it("publishes Depot images in their build job and combines native architecture builds separately", () => {
@@ -112,7 +121,7 @@ describe("server image publish workflow", () => {
     const outputs = [...Object.values(workflow.jobs), ...Object.values(ci.jobs)]
       .flatMap((job) => job.steps ?? [])
       .filter((step) => step.uses?.startsWith("depot/build-push-action@"))
-      .filter((step) => String(step.with?.platforms).includes(","))
+      .filter((step) => /,|env\.PLATFORMS/.test(String(step.with?.platforms)))
       .map((step) => String(step.with?.outputs));
     expect(outputs).toHaveLength(1);
     for (const output of outputs) {
@@ -158,7 +167,8 @@ describe("server image publish workflow", () => {
     const depotScan = depotSteps.findIndex((step) => step.run?.includes("check-image.sh"));
     const publish = depotSteps.findIndex((step) => step.uses === publicationAction);
     expect(depotScan).toBeGreaterThanOrEqual(0);
-    expect(depotSteps[depotScan]?.run).toContain("for platform in linux/amd64 linux/arm64; do");
+    expect(depotSteps[depotScan]?.run).toContain('IFS=, read -ra platforms <<< "$PLATFORMS"');
+    expect(depotSteps[depotScan]?.run).toContain('for platform in "${platforms[@]}"; do');
     expect(publish).toBeGreaterThan(depotScan);
   });
 
