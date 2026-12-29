@@ -566,15 +566,11 @@ export async function prepareStoredModelAuth(
     return { ref: secret.ciphertext, auth: { status: "unreadable" } };
   }
   const secretObj = parseModelSecret(plaintext);
-  // A ChatGPT plan has its own model list, so the Codex catalog neither unlocks nor refuses it.
-  const err =
-    provider === CHATGPT_PLAN_PROVIDER
-      ? message
-      : await codexLiveAuthError(
-          live,
-          { userId, provider, secret: secretObj, modelId, staticError: message },
-          liveOpts,
-        );
+  const err = await codexLiveAuthError(
+    live,
+    { userId, provider, secret: secretObj, modelId, staticError: message },
+    liveOpts,
+  );
   return {
     ref: secret.ciphertext,
     auth: err ? { status: "rejected", message: err } : { status: "ready" },

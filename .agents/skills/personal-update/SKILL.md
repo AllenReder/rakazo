@@ -25,13 +25,15 @@ Then go through `docs/personal-changes.md` row by row:
 
 Update the release named at the top of the list.
 
+The pull request's “PR metadata” check refuses any change to `CHANGELOG.md`, which a release merge always makes. That one message is expected; fix anything else it reports.
+
 Compare migration folders with the release. For a pull request upstream has merged, check whether it landed under another folder name or with other SQL: the live database has already run `personal`'s copy. Keep that folder as it is and make the upstream one safe to apply on top.
 
 Done when every row matches the branch, every open pull request is contained at its current head or has a stated reason to wait, and every migration that differs has a plan step 4 can prove.
 
 ## 2. Test
 
-Run typecheck, `pnpm lint`, `pnpm checks`, `pnpm test`, `pnpm test:integration`, then the web E2E suite on GitHub with `gh workflow run playwright.yml -R <fork> --ref personal` after pushing. `publish-image.smoke.sh` needs Bash 4 or later, so run it in a Linux container on a Mac.
+Run typecheck, `pnpm lint`, `pnpm checks`, `pnpm test`, `CONTENT_ENCRYPTION=on pnpm test:integration` (a development `.env` turns encryption off, which fails the encryption tests), then the web E2E suite on GitHub with `gh workflow run playwright.yml -R <fork> --ref personal` after pushing. `publish-image.smoke.sh` needs Bash 4 or later, so run it in a Linux container on a Mac.
 
 Done when each suite passes, or each failure is shown to fail the same way on the plain release.
 

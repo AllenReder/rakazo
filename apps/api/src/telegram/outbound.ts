@@ -69,7 +69,7 @@ async function savedMessage(chat: Chat, event: ProductEvent) {
   await renderMessage(writer, message, update);
 }
 
-/** Stopping a run can leave its question intact in the transcript. Retire the
+/** Stopping a run leaves its question open or marks it expired. Retire the
  * keyboard on both the original prompt and any copy opened through /status. */
 async function retireRequests(chat: Chat, runId: string) {
   const { api, route, deps } = chat;
@@ -81,8 +81,8 @@ async function retireRequests(chat: Chat, runId: string) {
     if (message.runId !== runId || message.role !== "bot") continue;
     for (const [index, b] of message.blocks.entries()) {
       if (
-        (b.kind === "ask" && b.status !== "answered") ||
-        (b.kind === "tool_question" && b.status === "pending") ||
+        (b.kind === "ask" && (b.expired || b.status !== "answered")) ||
+        (b.kind === "tool_question" && (b.status === "pending" || b.status === "expired")) ||
         b.kind === "computer"
       ) {
         questions.add(message.id);

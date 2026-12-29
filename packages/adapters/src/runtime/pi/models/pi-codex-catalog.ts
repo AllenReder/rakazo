@@ -18,6 +18,7 @@ import {
 import { readModelCredential } from "../../../models/model-credential-read.js";
 import type { StoredModelSecret } from "../../../models/model-secret.js";
 import { parseModelSecret } from "../../../models/model-secret.js";
+import { CHATGPT_PLAN_PROVIDER } from "../../../providers/model/chatgpt-plan/plan.js";
 import { oauthCredentialPlanType } from "./model-auth-resolution.js";
 import {
   listAvailablePiCatalog,
@@ -416,6 +417,8 @@ export async function codexLiveAuthError(
   opts?: CodexLiveReadOptions,
 ): Promise<string | undefined> {
   const { userId, provider, secret, modelId, staticError } = input;
+  // A ChatGPT plan has its own model list, so the Codex catalog neither unlocks nor refuses it.
+  if (provider === CHATGPT_PLAN_PROVIDER) return staticError;
   if (staticError) {
     return (await codexLiveListsModel(catalog, userId, secret, modelId, opts))
       ? undefined
