@@ -37,7 +37,15 @@ Done when each suite passes, or each failure is shown to fail the same way on th
 
 ## 3. Build
 
-**Server:** `gh workflow run publish-server-image.yml -R <fork> --ref personal`. It publishes `ghcr.io/<fork>/app:sha-<full commit>` for `linux/amd64` only. Verify anonymous access and the platform before deployment.
+**Server:** the workflow stays disabled between updates, because its inherited two-hour schedule helped get Actions switched off for the fork. Enable it, start it, and disable it again once the run has finished:
+
+```sh
+gh workflow enable publish-server-image.yml -R <fork>
+gh workflow run publish-server-image.yml -R <fork> --ref personal
+gh workflow disable publish-server-image.yml -R <fork>
+```
+
+It publishes `ghcr.io/<fork>/app:sha-<full commit>` for `linux/amd64` only. Verify anonymous access and the platform before deployment. If GitHub answers “Actions has been disabled for this repository”, the owner has to re-enable it on the fork's Actions page.
 
 **Mac app:**
 
