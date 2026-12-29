@@ -426,7 +426,7 @@ describe("BotSettings model choices", () => {
     await act(async () =>
       document.querySelector<HTMLFormElement>('[data-testid="bot-email"] form')!.requestSubmit(),
     );
-    // The claim updates the query cache. React receives that notification on the next turn.
+    // The query cache notifies the panel on the next turn after the claim.
     await act(flush);
     expect(recipient()).not.toBeNull();
 
