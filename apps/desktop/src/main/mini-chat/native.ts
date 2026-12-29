@@ -70,6 +70,7 @@ export function nativeMenuChat(
       anchor: () => position,
       reveal: (botId) => send({ type: "open", botId }),
       previewSource: () => (previews ? "background" : undefined),
+      splitReplies: () => false,
       coverTray: () => {},
       changed() {
         if (chat?.ready) send({ type: "ready" });

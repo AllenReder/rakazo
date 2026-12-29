@@ -601,7 +601,9 @@ it("streams a ChatGPT plan turn through public Responses without API-key-only op
     },
     {
       allowSilentEmpty: true,
-      tools: [{ name: "list_fleet", description: "List bots.", inputSchema: { type: "object" } }],
+      tools: [
+        { name: "update_bot", description: "Update a bot.", inputSchema: { type: "object" } },
+      ],
     },
   );
   expect(destination).toBe("https://api.openai.com/v1/responses");

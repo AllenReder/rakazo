@@ -29,7 +29,7 @@ import {
 import { isMermaidFence } from "../mermaid";
 import { CodeFence, MermaidDiagramContext, MermaidFence, ProseFence } from "./code";
 import { RemoteMarkdownImage } from "./images";
-import { markBlockDirections, wrapBareLinks } from "./markdown-blocks";
+import { markBlockDirections } from "./markdown-blocks";
 import { reorderRtlTables, separateTablesFromParagraphs } from "./rtl-tables";
 import type { FenceStyles } from "./styles";
 
