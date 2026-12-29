@@ -53,7 +53,10 @@ This section exists only on `personal`. Pull request branches start from `upstre
 - `personal` is the fork owner's self-hosted edition: an upstream release, the owner's open upstream pull requests, and the native Telegram client. It runs on the owner's live server and Mac, so treat its head as production.
 - It is long-lived and shared. Merge into it and push normally, keeping published history intact.
 - Merge upstream releases rather than `main`: every week or two, or sooner for a security fix or a wanted feature.
-- A fix to a feature with an open pull request goes on that pull request's branch, then merges here. Telegram work, and code that joins two open pull requests, is committed here directly. The pull request rules above apply to upstream pull requests.
+- `docs/personal-changes.md` lists everything `personal` has that its upstream release lacks. Update it in the same change that adds, updates or drops an item.
+- A feature, an upstream pull request or an upstream release enters through a pull request in the fork (`gh pr create -R <fork> --base personal`), merged with a merge commit so ancestry survives. Small fixes, wording, docs and follow-ups to a feature already here are pushed directly.
+- To bring in an upstream pull request, merge its branch if that adds only its own commits. If the branch also contains newer upstream `main`, pick its commits with `git cherry-pick -x` on a branch from `personal`.
+- A fix to a feature with an open pull request goes on that pull request's branch, then comes here. Telegram work, and code that joins two open pull requests, belongs only here. The description format above applies to upstream pull requests; one in the fork needs what changed, why and how it was tested.
 - Prefer new files and small hooks into upstream code, so later merges stay cheap. Once upstream merges a feature, its version replaces ours.
 - A migration that has run on the live server is frozen: keep its folder name and SQL, and correct it with a new migration.
 - Name builds with tags such as `personal-v0.47.0-1`. A tag starting with `v` would run the fork's release workflows. Keep the version in `apps/desktop/package.json` equal to upstream's, because a suffix sorts below the plain release.

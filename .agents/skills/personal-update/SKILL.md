@@ -9,17 +9,25 @@ The rules for the branch are in `AGENTS.md`. A change that only touches the Mac 
 
 ## 1. Merge
 
+Work on a branch from `personal` and bring it in through a fork pull request, as `AGENTS.md` describes.
+
 ```sh
 git fetch upstream --tags && git fetch origin
 release="$(git tag -l 'v[0-9]*' --sort=-v:refname | head -1)"
 git merge --no-ff "$release"
 ```
 
-Then merge the new head of every open pull request that `personal` carries and that has moved (`git log --merges --first-parent` names them). Where upstream has merged one of them, resolve to upstream's version and drop what only the older copy needed.
+Then go through `docs/personal-changes.md` row by row:
+
+- **Open upstream pull requests:** compare “Contains” with the pull request's head (`gh pr view <n> -R <upstream> --json state,headRefOid`) and bring in the commits after it. Where upstream has merged one, resolve to upstream's version and drop what only the older copy needed.
+- **Upstream commits ahead of a release:** delete the rows the release contains.
+- **Only on `personal`:** confirm each “Check”.
+
+Update the release named at the top of the list.
 
 Compare migration folders with the release. For a pull request upstream has merged, check whether it landed under another folder name or with other SQL: the live database has already run `personal`'s copy. Keep that folder as it is and make the upstream one safe to apply on top.
 
-Done when every carried pull request is either contained at its current head or merged upstream, and every migration that differs has a plan step 4 can prove.
+Done when every row matches the branch, every open pull request is contained at its current head or has a stated reason to wait, and every migration that differs has a plan step 4 can prove.
 
 ## 2. Test
 
