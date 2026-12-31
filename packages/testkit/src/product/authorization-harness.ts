@@ -6,7 +6,6 @@ import type { createApp } from "@rakazo/api/app";
 import { afterAll, beforeAll, describe, expect } from "vitest";
 import type { BotIntroHarness } from "../discard-bot-intro.js";
 import { discardBotIntroFromCreate } from "../discard-bot-intro.js";
-import { fastTestPasswordHasher } from "../fast-password-hasher.js";
 import { sessionCookieHeader } from "../index.js";
 import { asSystem } from "../system-db.js";
 
@@ -66,7 +65,6 @@ export function useAuthorizationHarness(onReady: (handles: AuthorizationHandles)
       encryptionKey,
       dataDir,
       sandboxProvider: "fake",
-      passwordHasher: fastTestPasswordHasher,
       agentRuntime: "scripted",
       wakeupDriver: "memory",
       signupsEnabled: "true",

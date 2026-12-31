@@ -905,7 +905,7 @@ describe("collapseVendorSections", () => {
       section("openrouter", "Elorian (OpenRouter)", "elorian/elo-1"),
       section("openrouter", "Anthropic (OpenRouter)", "anthropic/claude-opus-5.5"),
       section("openrouter", "OpenAI (OpenRouter)", "openai/gpt-6.2-astra"),
-      section("openrouter", "Google (OpenRouter)", "google/gemini-4-argon"),
+      section("openrouter", "Google (OpenRouter)", "gemini-4-argon"),
       section("openrouter", "DeepSeek (OpenRouter)", "deepseek/deepseek-v4.1-flash"),
       section("openrouter", "MoonshotAI (OpenRouter)", "moonshotai/kimi-k3.1-pro"),
       section("openrouter", "SpaceXSI (OpenRouter)", "x-ai/grok-4.20"),

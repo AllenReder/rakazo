@@ -8,7 +8,6 @@ import { errorMessage } from "@rakazo/core";
 import { loadRootEnv } from "@rakazo/core/node/load-root-env";
 import type { runAsSystem as RunAsSystem } from "@rakazo/db";
 import { TEST_BILLING_CONFIGURATION } from "../billing-configuration.js";
-import { fastTestPasswordHasher } from "../fast-password-hasher.js";
 import { createModelConnectionFixtureFetch } from "../model-connection-fixture.js";
 import { pinLocalSecretStore } from "../pin-secret-store.js";
 import { PluginMarketplaceFixture } from "../plugin-marketplace-fixture.js";
@@ -273,7 +272,6 @@ async function main() {
       pluginMarketplaceRead: marketplace.index,
       integrationsCatalogUrl: "https://catalog.example.test/",
       userDevices,
-      passwordHasher: fastTestPasswordHasher,
     });
     let activeRequests = 0;
     const requestWaiters = new Set<() => void>();

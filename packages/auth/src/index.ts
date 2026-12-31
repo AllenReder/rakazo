@@ -133,7 +133,6 @@ export interface AuthEnv {
   analytics?: ProductAnalytics;
   partnerProgram?: PartnerProgram;
   passwordAuth?: boolean;
-  passwordHasher?: NonNullable<BetterAuthOptions["emailAndPassword"]>["password"];
   /** Opt-in: rejects new passwords found in Have I Been Pwned. Calls an outside service. */
   breachedPasswordCheck?: boolean;
   oidc?: OidcConfig;
@@ -293,7 +292,6 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
     database: prismaAdapter(prisma, { provider: "postgresql" }),
     emailAndPassword: {
       enabled: env.passwordAuth !== false,
-      ...(env.passwordHasher ? { password: env.passwordHasher } : {}),
       disableSignUp: false, // Signup policy is mutable deployment state; enforced in request hook.
       minPasswordLength: MIN_PASSWORD_LENGTH,
       maxPasswordLength: MAX_PASSWORD_LENGTH,

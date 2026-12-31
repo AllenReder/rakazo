@@ -116,10 +116,11 @@ const TINYASR_PACKS: readonly TinyAsrPack[] = [
 ];
 
 export function tinyAsrModelUrl(file: string, baseUrl = TINYASR_MODEL_BASE_URL): string {
-  const cleanBase = baseUrl.replace(/\/+$/, "");
+  let end = baseUrl.length;
+  while (baseUrl[end - 1] === "/") end--;
   const cleanFile = file.replace(/^\/+/, "");
   const gz = cleanFile.endsWith(".gz") ? cleanFile : `${cleanFile}.gz`;
-  return `${cleanBase}/${gz}`;
+  return `${baseUrl.slice(0, end)}/${gz}`;
 }
 
 type TinyAsrTarget = {

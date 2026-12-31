@@ -253,7 +253,8 @@ function parseTableAt(
   return { headerCells, delimiterCells, bodyRows, end };
 }
 
-const MAY_HOLD_TABLE = /^[^\n]*\|[^\n]*-|^[^\n]*-[^\n]*\|/m;
+// Only the gap between adjacent markers matters, so each gap is scanned at most once.
+const MAY_HOLD_TABLE = /\|[^\n|-]*-|-[^\n|-]*\|/;
 
 /**
  * Inserts a blank line before a GFM table header that immediately follows a

@@ -9,7 +9,6 @@ import { lockRows } from "@rakazo/db";
 import { afterAll, beforeAll, describe, expect, vi } from "vitest";
 import type { BotIntroHarness } from "../discard-bot-intro.js";
 import { discardBotIntroFromCreate } from "../discard-bot-intro.js";
-import { fastTestPasswordHasher } from "../fast-password-hasher.js";
 import { sessionCookieHeader } from "../index.js";
 import { createModelConnectionFixtureFetch } from "../model-connection-fixture.js";
 import { asSystem } from "../system-db.js";
@@ -58,7 +57,6 @@ export function usePagesHarness(onReady: (handles: PagesHandles) => void) {
       dataDir,
       sandboxProvider: "fake",
       agentRuntime: "scripted",
-      passwordHasher: fastTestPasswordHasher,
       modelConnectionFetch: createModelConnectionFixtureFetch(listPiCatalog()),
       runtime: new PageTestRuntime(),
     });

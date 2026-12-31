@@ -62,6 +62,9 @@ describe("tinyasr", () => {
     expect(tinyAsrModelUrl("en-ru-uk.tzf")).toBe(
       "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/en-ru-uk.tzf.gz",
     );
+    expect(tinyAsrModelUrl("//en.tzf", "https://example.test/packs///")).toBe(
+      "https://example.test/packs/en.tzf.gz",
+    );
     expect(tinyAsrModelUrl("silero_vad.onnx.gz")).toBe(
       "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/silero_vad.onnx.gz",
     );
