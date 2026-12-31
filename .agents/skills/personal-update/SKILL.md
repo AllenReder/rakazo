@@ -51,14 +51,25 @@ It publishes `ghcr.io/<fork>/app:sha-<full commit>` for `linux/amd64` only. Veri
 
 **Mac app:**
 
+Use the same Keychain code signing identity for every build. On first setup, save its 40-character uppercase SHA-1 fingerprint from `security find-identity -v -p codesigning` in `~/.config/rakazo/mac-signing-identity`. Keep the private key in Keychain. If the identity is missing, stop and restore it before building.
+
 ```sh
+unset CSC_IDENTITY_AUTO_DISCOVERY
 RAKAZO_ALLOW_DEV_SECRETS=1 pnpm --filter @rakazo/web build
 pnpm --filter @rakazo/desktop build
 RAKAZO_ALLOW_DEV_SECRETS=1 pnpm --filter @rakazo/desktop exec electron-builder \
   --mac zip --arm64 --publish never --config electron-builder.personal.cjs
 ```
 
-Leave `CSC_IDENTITY_AUTO_DISCOVERY` unset, because `false` leaves the Node inspector enabled. Keep the zip and its SHA-256 in `artifacts/rakazo-personal/<short commit>/mac/`. Done when `codesign --verify --deep --strict` and `scripts/verify-fuses.cjs` pass, `app-update.yml` is absent and the app opens.
+Setting `CSC_IDENTITY_AUTO_DISCOVERY` to `false` leaves the Node inspector enabled. Keep the zip and its SHA-256 in `artifacts/rakazo-personal/<short commit>/mac/`. Extract the zip and set `app` to the extracted `Rakazo.app` path. Verify the signature and Electron fuses before installing.
+
+```sh
+identity="$(cat "$HOME/.config/rakazo/mac-signing-identity")"
+codesign --verify --deep --strict \
+  -R="identifier \"dev.rakazo.desktop\" and certificate leaf = H\"$identity\"" "$app"
+node apps/desktop/scripts/verify-fuses.cjs "$app"
+test ! -e "$app/Contents/Resources/app-update.yml"
+```
 
 ## 4. Back up and rehearse
 

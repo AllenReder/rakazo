@@ -1,9 +1,17 @@
+const { readFileSync } = require("node:fs");
+const { homedir } = require("node:os");
+const { join } = require("node:path");
 const { build } = require("./package.json");
 
-// Local builds of the `personal` branch. Without a publish target the app ships no update feed,
-// so it never offers the official release over this one. macOS needs at least an ad-hoc signature.
+const identityFile = join(homedir(), ".config", "rakazo", "mac-signing-identity");
+const identity = readFileSync(identityFile, "utf8").trim();
+if (!/^[A-F0-9]{40}$/.test(identity)) {
+  throw new Error(`Expected a code signing certificate fingerprint in ${identityFile}`);
+}
+
 module.exports = {
   ...build,
   publish: null,
-  mac: { ...build.mac, identity: "-", notarize: false, hardenedRuntime: false },
+  forceCodeSigning: true,
+  mac: { ...build.mac, identity, timestamp: "none", notarize: false, hardenedRuntime: false },
 };
