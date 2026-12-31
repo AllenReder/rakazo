@@ -35,6 +35,7 @@ import { CheckIcon, CopyIcon, GlobeIcon, ImageIcon } from "./icons";
 import type { ChatMarkdownProps, TrustedLinkSites } from "./markdown";
 import {
   closeUnterminatedFence,
+  hasDocumentDefinition,
   inlineMarkdownImageSrc,
   isProseFence,
   LinkFaviconsPausedContext,

@@ -1,4 +1,5 @@
-import { ClientError } from "@rakazo/core";
+import { ClientError, cursorCodec } from "@rakazo/core";
+import { z } from "zod";
 
 export class ArtifactListCursorError extends ClientError {
   constructor() {
@@ -7,65 +8,26 @@ export class ArtifactListCursorError extends ClientError {
   }
 }
 
-type ArtifactListCursor = {
-  createdAt: string;
-  id: string;
-  botId: string | null;
-  groupId?: string | null;
-  madeByBots: boolean;
-  // Freezes the version set for this page sequence.
-  asOf: string;
-};
-
 const ARTIFACT_LIST_CURSOR_PREFIX = "v1.";
+const cursorIsoDate = z
+  .string()
+  .refine((value) => !Number.isNaN(Date.parse(value)))
+  .transform((value) => new Date(value).toISOString());
+const cursorText = z.string().refine((value) => !value.includes("\u0000"));
+const ArtifactListCursorSchema = z.object({
+  createdAt: cursorIsoDate,
+  id: z
+    .string()
+    .min(1)
+    .refine((value) => !value.includes("\u0000")),
+  botId: cursorText.nullable(),
+  groupId: cursorText.nullable().optional(),
+  madeByBots: z.boolean().default(false),
+  // Freezes the version set for this page sequence.
+  asOf: cursorIsoDate,
+});
 
-export function encodeArtifactListCursor(cursor: ArtifactListCursor): string {
-  return (
-    ARTIFACT_LIST_CURSOR_PREFIX + Buffer.from(JSON.stringify(cursor), "utf8").toString("base64url")
-  );
-}
-
-export function decodeArtifactListCursor(value: string): ArtifactListCursor {
-  if (!value.startsWith(ARTIFACT_LIST_CURSOR_PREFIX)) throw new ArtifactListCursorError();
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(
-      Buffer.from(value.slice(ARTIFACT_LIST_CURSOR_PREFIX.length), "base64url").toString("utf8"),
-    );
-  } catch {
-    throw new ArtifactListCursorError();
-  }
-  if (typeof parsed !== "object" || parsed === null) throw new ArtifactListCursorError();
-  const record = parsed as Record<string, unknown>;
-  if (
-    typeof record.createdAt !== "string" ||
-    typeof record.id !== "string" ||
-    !record.id ||
-    record.id.includes("\u0000") ||
-    typeof record.asOf !== "string"
-  ) {
-    throw new ArtifactListCursorError();
-  }
-  const botId = cursorScopeId(record.botId);
-  const groupId = record.groupId === undefined ? undefined : cursorScopeId(record.groupId);
-  const madeByBots = record.madeByBots ?? false;
-  if (typeof madeByBots !== "boolean") throw new ArtifactListCursorError();
-  const createdAt = new Date(record.createdAt);
-  const asOf = new Date(record.asOf);
-  if (Number.isNaN(createdAt.getTime()) || Number.isNaN(asOf.getTime())) {
-    throw new ArtifactListCursorError();
-  }
-  return {
-    createdAt: createdAt.toISOString(),
-    id: record.id,
-    botId,
-    groupId,
-    madeByBots,
-    asOf: asOf.toISOString(),
-  };
-}
-
-function cursorScopeId(value: unknown): string | null {
-  if (value === null || (typeof value === "string" && !value.includes("\u0000"))) return value;
-  throw new ArtifactListCursorError();
-}
+export const artifactListCursor = cursorCodec(ArtifactListCursorSchema, {
+  prefix: ARTIFACT_LIST_CURSOR_PREFIX,
+  invalid: () => new ArtifactListCursorError(),
+});

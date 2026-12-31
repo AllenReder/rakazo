@@ -5,6 +5,7 @@ import {
   assertRunCanWriteHistory,
   IsolationError,
   isUniqueViolation,
+  lockRows,
   lockSpaceGroup,
   THREAD_LOCK_TRANSACTION_OPTIONS,
   writeGroupPost,
@@ -99,7 +100,7 @@ export async function postToGroup(
       if (!current?.thread) return { error: "that group is no longer available" };
       if (!current.members.length) return { error: "you are not a member of that group" };
       const threadId = current.thread.id;
-      await tx.$queryRaw`SELECT id FROM threads WHERE id = ${threadId} FOR UPDATE`;
+      await lockRows(tx, { threads: threadId });
       if (clientNonce) {
         const existing = await tx.message.findUnique({
           where: { threadId_clientNonce: { threadId, clientNonce } },

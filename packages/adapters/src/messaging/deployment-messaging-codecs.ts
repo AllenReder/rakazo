@@ -1,5 +1,5 @@
 import type { DeploymentMessagingField } from "@rakazo/contracts";
-import { ATTACHMENT_MAX_BYTES } from "@rakazo/contracts";
+import { ATTACHMENT_SINGLE_UPLOAD_MAX_BYTES } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
 import { runAsSystemInTransaction } from "@rakazo/db";
 import { z } from "zod";
@@ -173,7 +173,7 @@ const whatsappDeploymentCodec: DeploymentMessagingProviderCodec<
         whatsappVerifyToken: config.verifyToken,
         whatsappBotUsername: config.botUsername,
         whatsappApiUrl: undefined,
-        whatsappMediaMaxBytes: ATTACHMENT_MAX_BYTES,
+        whatsappMediaMaxBytes: ATTACHMENT_SINGLE_UPLOAD_MAX_BYTES,
       },
       context,
     ),

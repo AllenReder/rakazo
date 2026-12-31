@@ -1,6 +1,6 @@
 # What `personal` adds to upstream
 
-One row for each feature or fix that `personal` has and its upstream release (v0.48.0) lacks. Rows leave the list when a merged release contains them. Whether a pull request is still open is left to GitHub.
+One row for each feature or fix that `personal` has and its upstream release (v0.50.0) lacks. Rows leave the list when a merged release contains them. Whether a pull request is still open is left to GitHub.
 
 ## Open upstream pull requests
 
@@ -13,17 +13,8 @@ One row for each feature or fix that `personal` has and its upstream release (v0
 | [#10977](https://github.com/elie222/rakazo/pull/10977) | Point and Ask in shared bot chats for solo Spaces           | `e4d603c988` | merge                            | `20270319000000_shared_point_ask`, `20270320000000_point_ask_guards`, `20270321000000_point_ask_lifecycle` |
 | [#11006](https://github.com/elie222/rakazo/pull/11006) | Choose a routine's model and thinking level                 | `d597d2bcc7` | merge                            | `20270320000005_manual_routine_model_snapshot`                                                             |
 | [#11031](https://github.com/elie222/rakazo/pull/11031) | Send routine results to selected group chats                | `8cef6a5662` | merge                            | `20270321000000_routine_result_delivery`                                                                   |
-| [#11166](https://github.com/elie222/rakazo/pull/11166) | Open the menu bar chat at the latest message                | `0688f01e5a` | pick: `e45c4d1763`, `62df82d2d3` |                                                                                                            |
 | [#11167](https://github.com/elie222/rakazo/pull/11167) | Attach files and pictures in the menu bar chat              | `88a82ebbea` | pick: `0a9048ff72`               |                                                                                                            |
 | [#11182](https://github.com/elie222/rakazo/pull/11182) | Formatted replies and CJK link endings in the menu bar chat | `b7f8311fe1` | pick: `eecad4fcc0`, `cf278ad899` |                                                                                                            |
-
-## Upstream commits ahead of a release
-
-Already on upstream `main`. When a release contains one, take upstream's version.
-
-| Pull request                                           | Adds                                                         | How                |
-| ------------------------------------------------------ | ------------------------------------------------------------ | ------------------ |
-| [#11316](https://github.com/elie222/rakazo/pull/11316) | Ask before shell commands made only of redirections or tests | pick: `a4fe8bfc85` |
 
 ## Only on `personal`
 
@@ -38,6 +29,5 @@ Kept through every upstream merge. “Check” is what an upstream change can br
 | Pull request checks in the fork                         | `ci.yml`, `security.yml`, `.github/scripts/personal-native.sh`                                                                 | Pull requests into `personal` run Tests on GitHub's runners, and native jobs only for native changes                                                                               |
 | Mac app without an update feed                          | `apps/desktop/electron-builder.personal.cjs`                                                                                   | The app has no `app-update.yml`                                                                                                                                                    |
 | Larger web startup budget                               | `scripts/checks/bundle-size.budgets.json`                                                                                      | 5 kB over upstream's, for the features listed here. Return to upstream's once they fit                                                                                             |
-| Patched `node-forge`                                    | `pnpm-workspace.yaml`                                                                                                          | Drop the override change once upstream requires 1.5.0 or later                                                                                                                     |
 | Web client built after the server bundles               | `ec2beda4b7`; `infra/compose/Dockerfile`                                                                                       | Keeps peak build memory low                                                                                                                                                        |
 | Branch rules, this list and the `personal-update` skill | `AGENTS.md`, `.agents/skills/personal-update/`                                                                                 |                                                                                                                                                                                    |

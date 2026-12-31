@@ -4,6 +4,7 @@ import type { Prisma } from "@rakazo/db";
 import {
   ChatMovedError,
   GUEST_ROLE,
+  isSpaceMember,
   SpaceDeletionInProgressError,
   spaceTakesWork,
 } from "@rakazo/db";
@@ -99,13 +100,7 @@ export async function assertPointChat(
     },
     select: { memberUserId: true },
   });
-  if (
-    thread?.memberUserId !== userId ||
-    !(await db.spaceMember.findUnique({
-      where: { spaceId_userId: { spaceId, userId } },
-      select: { userId: true },
-    }))
-  )
+  if (thread?.memberUserId !== userId || !(await isSpaceMember(db, { spaceId, userId })))
     throw new PointSourcesNeedPrivateChatError();
   return userId;
 }
