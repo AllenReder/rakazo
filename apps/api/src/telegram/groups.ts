@@ -1,7 +1,12 @@
-import { advisoryLock } from "@rakazo/adapters";
 import type { TelegramMessage } from "@rakazo/adapters/telegram-client";
 import { telegramMentions } from "@rakazo/adapters/telegram-client";
-import { IsolationError, runAsTenant } from "@rakazo/db";
+import {
+  advisoryLock,
+  IsolationError,
+  runAsTenant,
+  telegramGroupLock,
+  telegramGroupTargetLock,
+} from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
 import type { Card } from "./cards.js";
 import { button, openButton, showCard } from "./cards.js";
@@ -216,8 +221,8 @@ export async function bindGroup(
   const head = await chat.rpc.threads.head({ groupId });
   if (head.threadId !== target.threadId) throw new IsolationError();
   const saved = await deps.prisma.$transaction(async (tx) => {
-    await advisoryLock(tx, "telegram-group", chatId);
-    await advisoryLock(tx, "telegram-group-target", groupId);
+    await advisoryLock(tx, telegramGroupLock(chatId));
+    await advisoryLock(tx, telegramGroupTargetLock(groupId));
     const existing = await tx.telegramRoute.findFirst({ where: { OR: [{ chatId }, { groupId }] } });
     if (
       existing &&

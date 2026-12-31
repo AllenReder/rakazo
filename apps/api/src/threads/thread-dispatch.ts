@@ -39,6 +39,7 @@ import {
   pointSourceNote,
   QUEUE_HOLDING_RUN_STATUSES,
   runReadsThreadHistory,
+  visibleTranscriptBlock,
 } from "@rakazo/core";
 import { messageReplyPreview } from "@rakazo/core/message-quote";
 import type { Prisma, PrismaClient, ThreadEvents } from "@rakazo/db";
@@ -50,6 +51,7 @@ import {
   findTextAnswerableAsks,
   IsolationError,
   loadMessageAuthor,
+  lockRows,
   queueChatTurn,
   retireWaitingQuestionInTransaction,
   runHoldsChat,
@@ -275,7 +277,7 @@ export async function sendThreadMessage(
   let text = input.text;
   const commit = () =>
     deps.prisma.$transaction(async (tx) => {
-      // A Space being deleted takes no new turns; its lock comes before the group and thread rows.
+      // A Space being deleted takes no new turns.
       if (!(await spaceTakesWork(tx, actor.spaceId))) throw new SpaceDeletionInProgressError();
       const author = deps.sender ? deps.sender.author : await loadMessageAuthor(tx, actor.userId);
       let routineRuns: Array<{ id: string; status: string }> = [];
@@ -390,9 +392,11 @@ export async function sendThreadMessage(
         const mentionTargets = splitMentionTargets(input.mentions);
         const { alertUserIds, wakeBot } = botChatRecipients(target.botId, mentionTargets);
         if (alertUserIds) await assertBotChatRecipients(tx, actor, target, alertUserIds);
-        if (input.sharedPointAskGrant && sourceBlocks.length) {
+        const sharedPoint = input.sharedPointAskGrant && sourceBlocks.length;
+        if (sharedPoint) {
           if (input.expectedThreadId !== target.threadId)
             throw new PointSourcesNeedPrivateChatError();
+          await lockRows(tx, { threads: target.threadId });
           await lockSharedPointBot(tx, actor, target.botId);
         }
         const { blocks: attachmentBlocks, artifacts } = await resolveSendAttachments(
@@ -420,7 +424,7 @@ export async function sendThreadMessage(
             throw new PointSourcesNeedPrivateChatError();
         }
         // Match message counter locking before inspecting runs, without changing counters on rejection.
-        await tx.$queryRaw`SELECT id FROM threads WHERE id = ${target.threadId} FOR UPDATE`;
+        if (!sharedPoint) await lockRows(tx, { threads: target.threadId });
         if (sourceBlocks.length) {
           await assertPointChat(
             tx,
@@ -488,7 +492,7 @@ export async function sendThreadMessage(
           messageId: message.id,
           seq: message.seq,
           role: "user",
-          blocks,
+          blocks: blocks.map(visibleTranscriptBlock),
           author,
           callId,
           alertUserIds,
@@ -671,8 +675,7 @@ export async function sendThreadMessage(
         actor,
         mentionTargets.connectorMentionIds,
       );
-      // Group ownership is locked first, then the thread, as in the normal write path.
-      await tx.$queryRaw`SELECT id FROM threads WHERE id = ${target.threadId} FOR UPDATE`;
+      await lockRows(tx, { threads: target.threadId });
       routineRuns = (await startRoutines?.(tx)) ?? [];
       let activeRuns = await tx.run.findMany({
         where: {
@@ -982,7 +985,7 @@ export async function sendThreadMessage(
       authorUserId: actor.userId,
       messageId: committed.message.id,
       alertUserIds: "alertUserIds" in committed ? committed.alertUserIds : undefined,
-      text: text?.trim() ?? "",
+      text: (input.meetingTranscript ?? text)?.trim() ?? "",
     }).catch((error) => getLogger().error("member message notification", error));
   }
   return sendResult(committed.message, committed.runs);

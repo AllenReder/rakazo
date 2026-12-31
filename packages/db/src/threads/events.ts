@@ -25,6 +25,7 @@ import { expireComputerExecutionLeases } from "../computers/computers.js";
 import type { PrismaClient } from "../database/client.js";
 import { Prisma } from "../database/client.js";
 import { createRowId } from "../database/row-id.js";
+import { lockRows } from "../database/row-locks.js";
 import {
   THREAD_LOCK_TRANSACTION_OPTIONS,
   withTransactionRetry,
@@ -45,6 +46,12 @@ import {
 } from "../spaces/organization-changes.js";
 import { followSpaceChanges, publishSpaceChange } from "../spaces/space-changes.js";
 import { SpaceDeletionInProgressError, spaceTakesWork } from "../spaces/spaces.js";
+import type { AppendEventInput } from "./append-event.js";
+import {
+  appendEventInTransaction,
+  isActivityEvent,
+  transientRunEventsWhere,
+} from "./append-event.js";
 import type { ChatAlerts } from "./chat-alerts.js";
 import { createChatAlerts } from "./chat-alerts.js";
 import { completedRunBlocks, pinRoutineReply } from "./completed-reply.js";
@@ -56,9 +63,7 @@ import {
   notifyCommittedEvent,
   notifyRealtime,
 } from "./event-stream.js";
-import { appendEventInTransaction, isActivityEvent } from "./event-write.js";
 import { readMessageBlocks } from "./message-blocks.js";
-import type { RunLease } from "./messages.js";
 import {
   assertRunCanWriteHistory,
   createThreadMessageInTransaction,
@@ -66,7 +71,7 @@ import {
   partialReplyClientNonce,
   RunHistoryWriteError,
 } from "./messages.js";
-import { postRoutineResult, routineDelivery } from "./routine-delivery.js";
+import { lockRoutineDestinations, postRoutineResult, routineDelivery } from "./routine-delivery.js";
 import { captureRunAnalytics } from "./run-analytics.js";
 import type { AnswerRunInput, PauseRunForInput, RunSecretWriter } from "./thread-ask.js";
 import { answerRunInput, pauseRunForInput } from "./thread-ask.js";
@@ -91,31 +96,12 @@ import {
   releaseUserControl,
 } from "./thread-takeover.js";
 
-export { appendEventInTransaction, THREAD_LOCK_TRANSACTION_OPTIONS };
-
-export interface AppendEventInput {
-  spaceId: string;
-  threadId: string;
-  botId: string;
-  type: ProductEvent["type"];
-  payload: Record<string, unknown>;
-  runId?: string;
-  /** Terminal echo after the run is already cancelled. Every other event stays rejected. */
-  allowCancelledRun?: boolean;
-  /** The executing attempt's lease; a superseded attempt cannot write. Never serialized. */
-  lease?: RunLease;
-}
-
-/** Exact transient lifecycle payloads only: unrelated thread metadata must survive. */
-export function transientRunEventsWhere(): Prisma.EventWhereInput {
-  return {
-    OR: [
-      { type: "thread.progress" },
-      { type: "thread.meta", payload: { equals: { activity: { thinking: true } } } },
-      { type: "thread.meta", payload: { equals: { activity: { thinking: false } } } },
-    ],
-  };
-}
+export {
+  type AppendEventInput,
+  appendEventInTransaction,
+  THREAD_LOCK_TRANSACTION_OPTIONS,
+  transientRunEventsWhere,
+};
 
 export interface ThreadEvents {
   notifyIncomingCalls?(userId: string): Promise<void>;
@@ -323,13 +309,11 @@ export async function clearThread(
   realtime?: RealtimeFanout,
 ): Promise<ClearThreadResult> {
   const committed = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-    // Group before thread, the order every group writer uses (see lockSpaceGroup).
-    if (input.groupId) {
-      await tx.$queryRaw`
-        SELECT id FROM chat_groups
-        WHERE id = ${input.groupId} AND "spaceId" = ${input.spaceId}
-        FOR NO KEY UPDATE`;
-    }
+    await lockRows(
+      tx,
+      { chat_groups: input.groupId },
+      { mode: "noKeyUpdate", spaceId: input.spaceId },
+    );
     const thread = await tx.thread.update({
       where: {
         id: input.threadId,
@@ -824,13 +808,27 @@ async function finalizeRunOnce(
 } | null> {
   await loadSpaceContentKeys(prisma, input.spaceId);
   return prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-    await tx.$queryRaw`SELECT id FROM threads WHERE id = ${input.threadId} FOR UPDATE`;
     let writableRun: Awaited<ReturnType<typeof assertRunCanWriteHistory>>;
     try {
       writableRun = await assertRunCanWriteHistory(tx, input.runId);
     } catch (error) {
       if (error instanceof RunHistoryWriteError) return null;
       throw error;
+    }
+    const delivery =
+      writableRun?.trigger === "routine"
+        ? routineDelivery(writableRun.routineDelivery, input.runId, "runs")
+        : null;
+    // A delivery locks all affected groups before any of their threads, including this one.
+    let destinations: Awaited<ReturnType<typeof lockRoutineDestinations>> = null;
+    if (delivery && writableRun && input.outcome === "completed" && !input.explicitSilence) {
+      destinations = await lockRoutineDestinations(
+        tx,
+        { ...input, userId: writableRun.userId },
+        delivery.groupIds,
+      );
+    } else {
+      await lockRows(tx, { threads: input.threadId });
     }
     const now = new Date();
     const { spaceId, threadId, botId } = input;
@@ -892,10 +890,6 @@ async function finalizeRunOnce(
         ? { steps: steps?.steps ?? [], transcript: input.transcript }
         : steps;
     let messageId: string | undefined;
-    const delivery =
-      writableRun?.trigger === "routine"
-        ? routineDelivery(writableRun.routineDelivery, input.runId, "runs")
-        : null;
     const { posts, originalChat } =
       delivery &&
       writableRun &&
@@ -906,6 +900,7 @@ async function finalizeRunOnce(
             tx,
             { ...input, userId: writableRun.userId, routineId: writableRun.routineId },
             delivery,
+            destinations,
             replyBlocks,
           )
         : { posts: [], originalChat: !delivery };

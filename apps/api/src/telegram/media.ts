@@ -6,7 +6,7 @@ import {
   telegramDownloadLimit,
   telegramUploadLimit,
 } from "@rakazo/adapters/telegram-client";
-import { ARTIFACT_NAME_MAX_LENGTH } from "@rakazo/contracts";
+import { ARTIFACT_NAME_MAX_LENGTH, LEGACY_RPC_ATTACHMENT_MAX_BYTES } from "@rakazo/contracts";
 import { deadlineSignal, toUtterances } from "@rakazo/core";
 import { runAsTenant } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
@@ -76,6 +76,8 @@ export async function importMedia(chat: Chat, files: ReturnType<typeof mediaIn>,
         continue;
       }
     }
+    if (bytes.byteLength > LEGACY_RPC_ATTACHMENT_MAX_BYTES)
+      throw new TelegramRequestError("tooLarge");
     const artifact = await rpc.artifacts.create({
       ...chat.target,
       expectedThreadId: route.threadId,

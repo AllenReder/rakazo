@@ -48,6 +48,7 @@ import { ChatBubble } from "../../../components/messages/ChatBubble";
 import { CloudAgentCard } from "../../../components/messages/CloudAgentCard";
 import { LazyOutgoingDraftCard } from "../../../components/messages/LazyOutgoingDraftCard";
 import { McpAppFrame } from "../../../components/messages/McpAppFrame";
+import { ReplyText, replyTextRun } from "../../../components/messages/ReplyText";
 import { SubagentCard } from "../../../components/messages/SubagentCard";
 import {
   LIVE_TOOL_STEP_WINDOW,
@@ -90,7 +91,6 @@ import {
   McpApprovalCard,
 } from "./message-cards";
 import { MessageHoverActions } from "./message-hover-actions";
-import { ReplyText, replyTextRun } from "./reply-text";
 import { RoutineEventRow } from "./routine-event-row";
 import { TrialUpgradeCard } from "./trial-upgrade-card";
 
@@ -518,12 +518,16 @@ export const MessageView = memo(function MessageView({
               )
             )
               return null;
-            const peer = peerExchange?.peerBotName ?? (sent ? block.toBotName : block.fromBotName);
             const peerBotId = sent ? block.toBotId : block.fromBotId;
+            const peer =
+              peerBot(peerBotId)?.name ??
+              memberName?.(peerBotId) ??
+              peerExchange?.peerBotName ??
+              (sent ? block.toBotName : block.fromBotName);
             const count = peerExchange?.count ?? 1;
             const label =
               count > 1
-                ? t`${plural(count, { one: `# message with ${peer}`, other: `# messages with ${peer}` })}`
+                ? plural(count, { one: `# message with ${peer}`, other: `# messages with ${peer}` })
                 : sent
                   ? t`Messaged ${peer}`
                   : t`Message from ${peer}`;

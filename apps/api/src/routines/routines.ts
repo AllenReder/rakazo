@@ -2,7 +2,6 @@ import { ORPCError } from "@orpc/server";
 import { routineWakeupJob } from "@rakazo/adapter-kit";
 import type { OwnerComputerRefusal } from "@rakazo/adapters";
 import {
-  advisoryLock,
   firstWatchCheck,
   ownerComputerRefusal,
   parsePlaybook,
@@ -36,12 +35,14 @@ import {
 } from "@rakazo/core";
 import type { Prisma, PrismaClient } from "@rakazo/db";
 import {
+  advisoryLock,
   assertBotChatOpen,
   Prisma as Db,
   IsolationError,
   isPrivateBot,
   routineActorVisibleWhere,
   routineDelivery,
+  routineRunNowLock,
 } from "@rakazo/db";
 import type { RouterDeps } from "../router.js";
 import type { RouterContext } from "../routes/context.js";
@@ -462,14 +463,14 @@ export async function findWorkingTestRun(
   prompt: string,
 ) {
   const { routine, threadId } = target;
-  await advisoryLock(tx, "routine-run-now", `${routine.id}:${actor.userId}`);
+  await advisoryLock(tx, routineRunNowLock(routine.id, actor.userId));
   const pin = routineRunModelPin(routine);
   const snapshot = manualModelSnapshot(pin);
   const model: Prisma.RunWhereInput = snapshot
     ? {
         OR: [
           { routineModelSnapshot: snapshot },
-          // compat-shim(after v0.48.0): earlier manual runs kept only the run's pin.
+          // compat-shim(after v0.49.0): earlier manual runs kept only the run's pin.
           {
             routineModelSnapshot: null,
             modelPinned: true,

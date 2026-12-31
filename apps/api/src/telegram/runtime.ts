@@ -1,6 +1,9 @@
+import type { KeyObject } from "node:crypto";
 import type { RealtimeFanout } from "@rakazo/adapter-kit";
 import type { ClientUpdate, TelegramMessage } from "@rakazo/adapters/telegram-client";
+import { telegramMiniApp } from "@rakazo/auth/telegram-mini-app";
 import { abortableDelay, ClientError, streamOpenRetryMs } from "@rakazo/core";
+import type { PrismaClient } from "@rakazo/db";
 import {
   followRosterChanges,
   IsolationError,
@@ -12,6 +15,14 @@ import { bestEffort, getLogger } from "@rakazo/logging";
 import type { Connection, Route } from "./connections.js";
 import { CLIENT_CHANGES, clientApi, settingsChanged } from "./connections.js";
 import type { Receiver, Server } from "./session.js";
+
+export function telegramClientAuth(prisma: PrismaClient, messagingIds?: string[], key?: KeyObject) {
+  return telegramMiniApp(prisma, async (id, data) =>
+    messagingIds?.includes(id)
+      ? null
+      : (await import("@rakazo/adapters/telegram-client")).verifyTelegramLaunch(id, data, key),
+  );
+}
 
 type Running = { revision: string; stop: AbortController };
 type RunningClient = {

@@ -11,6 +11,7 @@ import {
   isAttachmentArchiveMimeType,
   isAttachmentAudioMimeType,
   isStepScreenshotMimeType,
+  LEGACY_RPC_ATTACHMENT_MAX_BYTES,
   STEP_SCREENSHOT_MIME_TYPES,
 } from "@rakazo/contracts";
 import {
@@ -18,6 +19,8 @@ import {
   attachmentStoredName,
   decodeAttachmentBase64,
   inferAttachmentMimeType,
+  keysetPage,
+  keysetTake,
   messageBlockForArtifact,
   promptTextForAttachments,
   requestDeadline,
@@ -50,11 +53,7 @@ import {
   uploadMember,
 } from "./artifact-audience.js";
 
-import {
-  ArtifactListCursorError,
-  decodeArtifactListCursor,
-  encodeArtifactListCursor,
-} from "./artifact-list-cursor.js";
+import { ArtifactListCursorError, artifactListCursor } from "./artifact-list-cursor.js";
 
 function resolveOwnedAttachmentMimeType(name: string, mimeType: string): string {
   const inferredType = inferAttachmentMimeType(name, mimeType);
@@ -91,7 +90,11 @@ export async function createOwnedArtifact(
   );
   if (replayed) return createdArtifact(replayed);
   const mimeType = resolveOwnedAttachmentMimeType(input.name, input.mimeType);
-  const bytes = decodeAttachmentBase64(input.contentBase64, deps.maxUploadSizeBytes);
+  const rpcMaxBytes = Math.min(
+    deps.maxUploadSizeBytes ?? LEGACY_RPC_ATTACHMENT_MAX_BYTES,
+    LEGACY_RPC_ATTACHMENT_MAX_BYTES,
+  );
+  const bytes = decodeAttachmentBase64(input.contentBase64, rpcMaxBytes);
   return storeOwnedArtifact(deps, actor, { ...input, mimeType, bytes });
 }
 
@@ -616,7 +619,7 @@ export async function listSpaceArtifacts(
   let cursorFilter = Prisma.empty;
   if (input.cursor) {
     // Position is stored on the cursor so a deleted row cannot replay the first page.
-    const cursor = decodeArtifactListCursor(input.cursor);
+    const cursor = artifactListCursor.decode(input.cursor);
     if (
       cursor.botId !== scopeBotId ||
       cursor.groupId !== input.groupId ||
@@ -656,12 +659,19 @@ export async function listSpaceArtifacts(
     JOIN counts ON counts."familyId" = COALESCE(latest."rootArtifactId", latest.id)
     WHERE true ${madeByBotsFilter} ${cursorFilter}
     ORDER BY latest."createdAt" DESC, latest.id DESC
-    LIMIT ${take + 1}
+    LIMIT ${keysetTake(take)}
   `);
 
-  const hasMore = rows.length > take;
-  const page = hasMore ? rows.slice(0, take) : rows;
-  const last = page.at(-1);
+  const { items: page, nextCursor } = keysetPage(rows, take, (last) =>
+    artifactListCursor.encode({
+      createdAt: last.createdAt.toISOString(),
+      id: last.id,
+      botId: scopeBotId,
+      groupId: input.groupId,
+      madeByBots,
+      asOf: asOf.toISOString(),
+    }),
+  );
 
   return {
     // id is the family root so the card URL stays stable across versions.
@@ -678,17 +688,7 @@ export async function listSpaceArtifacts(
       versionCount: Number(row.versionCount),
       createdAt: row.createdAt.toISOString(),
     })),
-    nextCursor:
-      hasMore && last
-        ? encodeArtifactListCursor({
-            createdAt: last.createdAt.toISOString(),
-            id: last.id,
-            botId: scopeBotId,
-            groupId: input.groupId,
-            madeByBots,
-            asOf: asOf.toISOString(),
-          })
-        : null,
+    nextCursor,
   };
 }
 

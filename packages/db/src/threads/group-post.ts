@@ -1,6 +1,6 @@
 import type { MessageBlock } from "@rakazo/contracts";
 import type { Prisma } from "../database/client.js";
-import { appendEventInTransaction } from "./event-write.js";
+import { appendEventInTransaction } from "./append-event.js";
 import { createThreadMessageInTransaction } from "./messages.js";
 
 export async function touchGroupUpdatedAt(
