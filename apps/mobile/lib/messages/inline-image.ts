@@ -25,7 +25,7 @@ export function isInlineImageBlock(block: MessageBlock): boolean {
   return block.kind === "image" && !!block.artifactId && isInlineImageMimeType(block.mimeType);
 }
 
-export function isInlineVideoBlock(block: MessageBlock): boolean {
+function isInlineVideoBlock(block: MessageBlock): boolean {
   return (
     block.kind === "file" &&
     !!block.artifactId &&
@@ -62,4 +62,8 @@ export function createKeyedPromiseCache<T>(load: (key: string) => Promise<T>) {
       return entries.size;
     },
   };
+}
+
+export function isInlineMediaBlock(block: MessageBlock) {
+  return isInlineImageBlock(block) || isInlineVideoBlock(block);
 }

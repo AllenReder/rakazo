@@ -26,7 +26,7 @@ import { mobileTokens } from "../../lib/appearance/appearance";
 import type { MobileArtifactTarget } from "../../lib/artifacts/artifact-open";
 import { openMobileArtifact } from "../../lib/artifacts/artifact-open";
 import { attachmentGroups } from "../../lib/messages/attachment-groups";
-import { isInlineImageBlock, isInlineVideoBlock } from "../../lib/messages/inline-image";
+import { isInlineImageBlock, isInlineMediaBlock } from "../../lib/messages/inline-image";
 import { UserMentionsContext } from "../../lib/messages/message-mentions";
 import {
   askOptions,
@@ -703,8 +703,6 @@ const MessageBubbleContent = memo(function MessageBubbleContent({
     const splitCaption =
       message.role === "bot" && use(SplitReplyBubblesContext) && hasReplyBreak(caption);
     const attachmentActions = { ...actionProps, onPressIn: attachmentSwipe?.onPressIn };
-    const isInlineMediaBlock = (block: MessageBlock) =>
-      isInlineImageBlock(block) || isInlineVideoBlock(block);
     const hasInlineMedia = attachments.some(
       (group) => group.kind === "pictures" || isInlineMediaBlock(group.attachment),
     );

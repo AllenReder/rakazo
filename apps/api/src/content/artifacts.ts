@@ -11,6 +11,7 @@ import {
   isAttachmentArchiveMimeType,
   isAttachmentAudioMimeType,
   isStepScreenshotMimeType,
+  LEGACY_RPC_ATTACHMENT_MAX_BYTES,
   STEP_SCREENSHOT_MIME_TYPES,
 } from "@rakazo/contracts";
 import {
@@ -41,7 +42,6 @@ import {
   withResolvedArtifactVersion,
 } from "@rakazo/db";
 import { matchesIfNoneMatch } from "../http/conditional-request.js";
-import { LEGACY_RPC_ATTACHMENT_MAX_BYTES } from "../http/request-body-limit.js";
 import { InboundAttachmentUnavailableError } from "../messaging/inbound-attachments.js";
 import type { DownloadBudget } from "../messaging/intake/download-budget.js";
 import type { PointUpload } from "../threads/point-chat.js";

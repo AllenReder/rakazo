@@ -58,7 +58,6 @@ import {
 } from "@rakazo/adapters";
 import type { AuthEnv } from "@rakazo/auth";
 import { createAuth, emailCopyAvailable, isBlockedAuthPath } from "@rakazo/auth";
-import { telegramMiniApp } from "@rakazo/auth/telegram-mini-app";
 import type { ModelCredential } from "@rakazo/contracts";
 import { settleWithTimeout } from "@rakazo/core";
 import { encryptionKeyWarning } from "@rakazo/core/node/secrets-guard";
@@ -155,7 +154,7 @@ import { handleHttpError } from "./rpc-errors.js";
 import { organizationLoginBrowser } from "./spaces/organization-login-browser.js";
 import type { SpaceDeletionDeps } from "./spaces/space-deletion.js";
 import { afterSpaceDeparture } from "./spaces/space-departure.js";
-import { startTelegramClients } from "./telegram/runtime.js";
+import { startTelegramClients, telegramClientAuth } from "./telegram/runtime.js";
 import { cspReportRoutes } from "./telemetry/csp-report.js";
 import { desktopSsoRoutes } from "./telemetry/desktop-sso.js";
 import { monitoringRoutes } from "./telemetry/monitoring.js";
@@ -443,15 +442,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     enrollMember: organizationEnrollment(env.enrollmentOrganizationId, { prisma, events, billing }),
     serverPlugins: [
       ...(mcpAuth?.plugins ?? []),
-      telegramMiniApp(prisma, async (id, data) =>
-        procedureEnv.telegramMessagingIds?.includes(id)
-          ? null
-          : (await import("@rakazo/adapters/telegram-client")).verifyTelegramLaunch(
-              id,
-              data,
-              telegramLaunchKey,
-            ),
-      ),
+      telegramClientAuth(prisma, procedureEnv.telegramMessagingIds, telegramLaunchKey),
     ],
     directoryProvisioning: Boolean(directory),
     apiKeyRequestsPerMinute: env.apiKeyRequestsPerMinute,

@@ -9,6 +9,7 @@ import { BOT_MESSAGE_MAX_LENGTH, ClientError } from "@rakazo/core";
 import { assertCanChangeBot } from "../bots/member-threads.js";
 import { Prisma } from "../database/client.js";
 import { readJsonColumn } from "../database/json-column.js";
+import { lockRows } from "../database/row-locks.js";
 import { writeGroupPost } from "./group-post.js";
 
 type Source = { spaceId: string; botId: string; userId: string; threadId: string };
@@ -30,17 +31,40 @@ export function routineDelivery(value: unknown, id: string, table: "routines" | 
 
 /** The editor and the final write require the same chat, editor access and active group members.
  * Lock groups before reading their membership, following the order of group edits and deletion. */
-async function lockDestinations(tx: Prisma.TransactionClient, source: Source, groupIds: string[]) {
+export async function lockRoutineDestinations(
+  tx: Prisma.TransactionClient,
+  source: Source & { runId?: string },
+  groupIds: string[],
+) {
   const { spaceId, botId, userId, threadId } = source;
   const origin = await tx.thread.findFirst({
     where: { id: threadId, spaceId },
     select: { groupId: true, botId: true, memberBotId: true, memberUserId: true },
   });
-  if (!origin) return null;
-  const ids = origin.groupId ? [...groupIds, origin.groupId] : groupIds;
-  const groups = await tx.$queryRaw<{ id: string }[]>`
-    SELECT id FROM chat_groups WHERE "spaceId" = ${spaceId} AND "archivedAt" IS NULL
-      AND id IN (${Prisma.join(ids)}) ORDER BY id FOR NO KEY UPDATE`;
+  const ids = origin?.groupId ? [...groupIds, origin.groupId] : groupIds;
+  await lockRows(tx, { user: userId }, { mode: "share" });
+  const membership = await lockRows(tx, { space_members: userId }, { mode: "share", spaceId });
+  await lockRows(tx, { chat_groups: ids }, { mode: "noKeyUpdate", spaceId });
+  const groups = await tx.chatGroup.findMany({
+    where: { spaceId, id: { in: ids }, archivedAt: null },
+    select: { thread: { select: { id: true } }, members: { select: { id: true, botId: true } } },
+  });
+  const roster = groups.flatMap((group) => group.members);
+  await lockRows(tx, { chat_group_members: roster.map((m) => m.id) }, { mode: "share" });
+  await lockRows(
+    tx,
+    {
+      threads: [threadId, ...groups.flatMap((g) => (g.thread ? [g.thread.id] : []))],
+      runs: source.runId,
+    },
+    { spaceId },
+  );
+  if (!origin || !membership.length) return null;
+  await lockRows(
+    tx,
+    { bots: [botId, ...roster.map((m) => m.botId)] },
+    { mode: "noKeyUpdate", spaceId },
+  );
 
   const [editor] = await tx.$queryRaw<
     {
@@ -54,8 +78,7 @@ async function lockDestinations(tx: Prisma.TransactionClient, source: Source, gr
     FROM bots b JOIN space_members sm ON sm."spaceId" = b."spaceId"
     JOIN "user" u ON u.id = sm."userId"
     WHERE b.id = ${botId} AND b."spaceId" = ${spaceId} AND sm."userId" = ${userId}
-      AND b."archivedAt" IS NULL AND b.access = 'space' AND u."deactivatedAt" IS NULL
-    FOR NO KEY UPDATE OF b FOR SHARE OF sm, u`;
+      AND b."archivedAt" IS NULL AND b.access = 'space' AND u."deactivatedAt" IS NULL`;
   if (!editor) return null;
   try {
     await assertCanChangeBot(tx, source, editor, { ignorePrivateMode: true });
@@ -70,18 +93,18 @@ async function lockDestinations(tx: Prisma.TransactionClient, source: Source, gr
       : origin.botId !== botId || origin.memberUserId !== null)
   )
     return null;
-  if (!groups.length && origin.groupId) return null;
+  if (!roster.length && origin.groupId) return null;
   const allowPosts = !disabledBuiltinToolSet(editor.disabledBuiltinTools).has("message_group");
-  if (!origin.groupId && (!groups.length || !allowPosts))
+  if (!origin.groupId && (!roster.length || !allowPosts))
     return { originalGroup: null, targets: [] };
   const members = await tx.$queryRaw<{ groupId: string; threadId: string; botId: string }[]>`
     SELECT m."groupId", t.id AS "threadId", m."botId"
     FROM chat_group_members m
     JOIN threads t ON t."groupId" = m."groupId" AND t."spaceId" = ${spaceId}
     JOIN bots b ON b.id = m."botId" AND b."spaceId" = ${spaceId}
-    WHERE m."groupId" IN (${Prisma.join(groups.map((g) => g.id))})
+    WHERE m.id IN (${Prisma.join(roster.map((m) => m.id))})
       AND b."archivedAt" IS NULL AND t."memberUserId" IS NULL
-    ORDER BY m."groupId", m."botId" FOR SHARE OF m, b, t`;
+    ORDER BY m."groupId", m."botId"`;
   const eligible = members.filter(
     (m) =>
       m.botId === botId &&
@@ -100,7 +123,7 @@ export async function authorizeRoutineDelivery(
   delivery: RoutineDelivery,
 ) {
   if (!delivery.groupIds.length) return Prisma.DbNull;
-  const locked = await lockDestinations(tx, source, delivery.groupIds);
+  const locked = await lockRoutineDestinations(tx, source, delivery.groupIds);
   const groupIds = delivery.groupIds.filter((id) => id !== locked?.originalGroup);
   if (!locked || locked.targets.length !== groupIds.length) {
     throw new ClientError(
@@ -121,6 +144,7 @@ export async function postRoutineResult(
   tx: Prisma.TransactionClient,
   source: Source & { runId: string; routineId: string | null },
   delivery: RoutineDelivery & { sourceThreadId: string },
+  locked: Awaited<ReturnType<typeof lockRoutineDestinations>>,
   blocks: MessageBlock[],
 ) {
   const { runId, routineId, botId, userId, spaceId, threadId } = source;
@@ -133,12 +157,12 @@ export async function postRoutineResult(
   const posts: Awaited<ReturnType<typeof writeGroupPost>>[] = [];
   let originalChat = false;
   if (routineId && delivery.sourceThreadId === threadId) {
+    await lockRows(tx, { routines: routineId }, { mode: "share", spaceId });
     const [current] = await tx.$queryRaw<{ id: string }[]>`
       SELECT id FROM routines WHERE id = ${routineId} AND "spaceId" = ${spaceId}
         AND "botId" = ${botId} AND "userId" = ${userId}
-        AND "resultDelivery" = ${JSON.stringify(delivery)}::jsonb FOR SHARE`;
+        AND "resultDelivery" = ${JSON.stringify(delivery)}::jsonb`;
     if (current) {
-      const locked = await lockDestinations(tx, source, delivery.groupIds);
       originalChat = Boolean(locked && delivery.originalChat);
       if (locked && text && text.length <= BOT_MESSAGE_MAX_LENGTH)
         for (const target of locked.targets) {

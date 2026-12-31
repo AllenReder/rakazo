@@ -1,6 +1,6 @@
 import type { AdapterContext, SecretStore } from "@rakazo/adapter-kit";
 import { ClientError, retry } from "@rakazo/core";
-import type { PrismaClient } from "@rakazo/db";
+import type { Prisma, PrismaClient } from "@rakazo/db";
 import { transaction } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { credentialDigest } from "../secrets/credential-digest.js";

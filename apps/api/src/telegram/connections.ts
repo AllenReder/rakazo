@@ -1,16 +1,19 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createAdapterContext } from "@rakazo/adapter-kit";
-import { advisoryLock, deploymentMessagingRowId } from "@rakazo/adapters";
+import { deploymentMessagingRowId } from "@rakazo/adapters";
 import type { Actor, RpcInput, TelegramClientStatus } from "@rakazo/contracts";
 import { ClientError, deadlineSignal } from "@rakazo/core";
 import type { Prisma, PrismaClient } from "@rakazo/db";
 import {
   accountPreferencesChangesScope,
+  advisoryLock,
   createRowId,
   IsolationError,
   isUniqueViolation,
   runAsSystem,
-  withTransactionRetry,
+  telegramClientAccountLock,
+  telegramClientBotLock,
+  transaction,
 } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
 import type { RouterDeps } from "../router.js";
@@ -217,40 +220,39 @@ async function connect(
     { ephemeral: true, recordId: id },
   );
   try {
-    const client = await withTransactionRetry(() =>
-      prisma.$transaction(
-        async (tx) => {
-          await advisoryLock(tx, "telegram-client-bot", botId);
-          // The deployment save reads our identity in its serializable transaction too.
-          const configured = await tx.integrationProviderConfig.findUnique({
-            where: { id: deploymentMessagingRowId("telegram") },
-            select: { ciphertext: true },
-          });
-          if (configured?.ciphertext !== deployment) throw stale();
-          const current = await tx.telegramClient.findUnique({ where: { botId } });
-          if (current?.id !== replaceId) throw stale();
-          if (current) await removeClient(tx, current);
-          return tx.telegramClient.create({
-            data: {
-              id,
-              userId: actor.userId,
-              botId,
-              ...identity,
-              ciphertext: record.ciphertext,
-              ...pair,
-              ...(current?.telegramBotId === identity.telegramBotId
-                ? { offset: current.offset, offsetAt: current.offsetAt }
-                : {}),
-              language: input.language ?? current?.language ?? "zh",
-              voice: current?.voice,
-              muted: current?.muted,
-              detailed: current?.detailed,
-              splitReplies: current?.splitReplies,
-            },
-          });
-        },
-        { isolationLevel: "Serializable" },
-      ),
+    const client = await transaction(
+      prisma,
+      async (tx) => {
+        await advisoryLock(tx, telegramClientBotLock(botId));
+        // The deployment save reads our identity in its serializable transaction too.
+        const configured = await tx.integrationProviderConfig.findUnique({
+          where: { id: deploymentMessagingRowId("telegram") },
+          select: { ciphertext: true },
+        });
+        if (configured?.ciphertext !== deployment) throw stale();
+        const current = await tx.telegramClient.findUnique({ where: { botId } });
+        if (current?.id !== replaceId) throw stale();
+        if (current) await removeClient(tx, current);
+        return tx.telegramClient.create({
+          data: {
+            id,
+            userId: actor.userId,
+            botId,
+            ...identity,
+            ciphertext: record.ciphertext,
+            ...pair,
+            ...(current?.telegramBotId === identity.telegramBotId
+              ? { offset: current.offset, offsetAt: current.offsetAt }
+              : {}),
+            language: input.language ?? current?.language ?? "zh",
+            voice: current?.voice,
+            muted: current?.muted,
+            detailed: current?.detailed,
+            splitReplies: current?.splitReplies,
+          },
+        });
+      },
+      { serializable: true },
     );
     await settingsChanged(deps, actor.userId, true);
     if (previous) await clearMenu(deps, previous);
@@ -275,7 +277,7 @@ async function approve(
   if (!candidateId || !pairDigest || confirmationCode(pairDigest, candidateId) !== code)
     throw stale();
   return deps.prisma.$transaction(async (tx) => {
-    await advisoryLock(tx, "telegram-client-account", userId);
+    await advisoryLock(tx, telegramClientAccountLock(userId));
     const other = await tx.telegramClient.findFirst({ where: { userId, ownerId: { not: null } } });
     if (other && other.ownerId !== candidateId)
       throw new ClientError("CONFLICT", "Use the same Telegram account as your other bots.");

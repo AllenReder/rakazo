@@ -71,7 +71,7 @@ import {
   partialReplyClientNonce,
   RunHistoryWriteError,
 } from "./messages.js";
-import { postRoutineResult, routineDelivery } from "./routine-delivery.js";
+import { lockRoutineDestinations, postRoutineResult, routineDelivery } from "./routine-delivery.js";
 import { captureRunAnalytics } from "./run-analytics.js";
 import type { AnswerRunInput, PauseRunForInput, RunSecretWriter } from "./thread-ask.js";
 import { answerRunInput, pauseRunForInput } from "./thread-ask.js";
@@ -808,13 +808,27 @@ async function finalizeRunOnce(
 } | null> {
   await loadSpaceContentKeys(prisma, input.spaceId);
   return prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-    await lockRows(tx, { threads: input.threadId });
     let writableRun: Awaited<ReturnType<typeof assertRunCanWriteHistory>>;
     try {
       writableRun = await assertRunCanWriteHistory(tx, input.runId);
     } catch (error) {
       if (error instanceof RunHistoryWriteError) return null;
       throw error;
+    }
+    const delivery =
+      writableRun?.trigger === "routine"
+        ? routineDelivery(writableRun.routineDelivery, input.runId, "runs")
+        : null;
+    // A delivery locks all affected groups before any of their threads, including this one.
+    let destinations: Awaited<ReturnType<typeof lockRoutineDestinations>> = null;
+    if (delivery && writableRun && input.outcome === "completed" && !input.explicitSilence) {
+      destinations = await lockRoutineDestinations(
+        tx,
+        { ...input, userId: writableRun.userId },
+        delivery.groupIds,
+      );
+    } else {
+      await lockRows(tx, { threads: input.threadId });
     }
     const now = new Date();
     const { spaceId, threadId, botId } = input;
@@ -876,10 +890,6 @@ async function finalizeRunOnce(
         ? { steps: steps?.steps ?? [], transcript: input.transcript }
         : steps;
     let messageId: string | undefined;
-    const delivery =
-      writableRun?.trigger === "routine"
-        ? routineDelivery(writableRun.routineDelivery, input.runId, "runs")
-        : null;
     const { posts, originalChat } =
       delivery &&
       writableRun &&
@@ -890,6 +900,7 @@ async function finalizeRunOnce(
             tx,
             { ...input, userId: writableRun.userId, routineId: writableRun.routineId },
             delivery,
+            destinations,
             replyBlocks,
           )
         : { posts: [], originalChat: !delivery };

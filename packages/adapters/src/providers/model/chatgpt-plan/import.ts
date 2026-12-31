@@ -1,5 +1,10 @@
 import type { DesktopModelGrant } from "@rakazo/contracts";
-import { ClientError, deadlineSignal, readBoundedJsonResponse } from "@rakazo/core";
+import {
+  ClientError,
+  cancelResponseBody,
+  deadlineSignal,
+  readBoundedJsonResponse,
+} from "@rakazo/core";
 import type { JWTVerifyGetKey } from "jose";
 import * as z from "zod";
 import { listPiCatalog } from "../../../runtime/pi/models/pi-models.js";
@@ -61,7 +66,7 @@ export async function importChatGptPlan(
   })
     .then(async (response) => {
       if (!response.ok) {
-        await response.body?.cancel();
+        cancelResponseBody(response);
         throw refused();
       }
       return catalogSchema.parse(

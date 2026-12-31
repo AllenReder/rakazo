@@ -3,7 +3,7 @@ import type { ChatMarkdownProps } from "@rakazo/chat-ui/web";
 import { ChatMarkdown } from "@rakazo/chat-ui/web";
 import type { MessageBlock } from "@rakazo/contracts";
 import { cn } from "@rakazo/ui-web";
-import { ChatBubble } from "../../../components/messages/ChatBubble";
+import { ChatBubble } from "./ChatBubble";
 
 type ReplyBlock = Extract<MessageBlock, { kind: "text" | "progress" }>;
 

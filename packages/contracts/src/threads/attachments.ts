@@ -1,3 +1,6 @@
+/** Legacy base64 JSON RPC uploads stay capped at 10 MiB; larger files stream via /api/artifacts. */
+export const LEGACY_RPC_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
+
 /** Largest single-request upload before clients switch to chunked `/api/artifacts/uploads`. */
 export const ATTACHMENT_SINGLE_UPLOAD_MAX_BYTES = 50 * 1024 * 1024;
 /** Default chunk size for resumable multi-part attachment uploads (well under 100 MB proxy caps). */

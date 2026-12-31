@@ -48,6 +48,7 @@ import { ChatBubble } from "../../../components/messages/ChatBubble";
 import { CloudAgentCard } from "../../../components/messages/CloudAgentCard";
 import { LazyOutgoingDraftCard } from "../../../components/messages/LazyOutgoingDraftCard";
 import { McpAppFrame } from "../../../components/messages/McpAppFrame";
+import { ReplyText, replyTextRun } from "../../../components/messages/ReplyText";
 import { SubagentCard } from "../../../components/messages/SubagentCard";
 import {
   LIVE_TOOL_STEP_WINDOW,
@@ -90,7 +91,6 @@ import {
   McpApprovalCard,
 } from "./message-cards";
 import { MessageHoverActions } from "./message-hover-actions";
-import { ReplyText, replyTextRun } from "./reply-text";
 import { RoutineEventRow } from "./routine-event-row";
 import { TrialUpgradeCard } from "./trial-upgrade-card";
 

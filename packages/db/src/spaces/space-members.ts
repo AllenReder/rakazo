@@ -10,10 +10,11 @@ import {
   userControlHeldBy,
 } from "../computers/computers.js";
 import type { Prisma, PrismaClient } from "../database/client.js";
+import { lockRows } from "../database/row-locks.js";
 import { runAsSystem } from "../database/row-security.js";
 import { transaction } from "../database/transaction-retry.js";
 import { cancelRunsInTransaction } from "../runs/cancel-runs.js";
-import { appendEventInTransaction } from "../threads/events.js";
+import { appendEventInTransaction } from "../threads/append-event.js";
 import { activeRunStatuses } from "../threads/thread-listing.js";
 import { createPendingSteeringRun } from "../threads/thread-steering.js";
 import type { RunTeardownTarget } from "./groups.js";
@@ -300,7 +301,7 @@ export async function setSharedPointAsk(
     await lockOrganizationMembers(tx, parent.organizationId);
     // Exclusive against both spaceTakesWork and invite / membership changes.
     await lockSpaceDeletion(tx, spaceId);
-    await tx.$queryRaw`SELECT id FROM spaces WHERE id = ${spaceId} FOR UPDATE`;
+    await lockRows(tx, { spaces: spaceId });
     await requireSpaceOwner(tx, input);
     const [runtime] = await tx.$queryRaw<
       Array<{ protected: boolean }>

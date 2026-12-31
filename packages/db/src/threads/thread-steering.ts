@@ -18,7 +18,7 @@ import {
 } from "../database/transaction-retry.js";
 import { HOLDS_CHAT } from "../runs/chat-holding-runs.js";
 import { spacePaused } from "../spaces/space-pause.js";
-import { appendEventInTransaction } from "./events.js";
+import { appendEventInTransaction } from "./append-event.js";
 import { mayBeChannelMessage, readMessageBlocks, storedMessageBlocks } from "./message-blocks.js";
 import { createThreadMessageInTransaction, findNewerReplyInput } from "./messages.js";
 

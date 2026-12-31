@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@rakazo/db";
-import { isUniqueViolation } from "@rakazo/db";
+import { isSpaceMember, isUniqueViolation } from "@rakazo/db";
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
@@ -69,11 +69,8 @@ export function telegramMiniApp(prisma: PrismaClient, verify: VerifyLaunch): Bet
           if (!link || link.user.id !== link.bot.userId) throw refused();
           const launch = await verify(link.telegramBotId, initData);
           if (!launch || launch.ownerId !== link.ownerId) throw refused();
-          const membership = await prisma.spaceMember.findUnique({
-            where: { spaceId_userId: { spaceId: link.bot.spaceId, userId: link.user.id } },
-            select: { userId: true },
-          });
-          if (!membership) throw refused();
+          if (!(await isSpaceMember(prisma, { spaceId: link.bot.spaceId, userId: link.user.id })))
+            throw refused();
           const now = Date.now();
           try {
             await prisma.telegramAction.create({

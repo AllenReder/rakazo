@@ -5,6 +5,7 @@ import {
   ChatMovedError,
   GUEST_ROLE,
   isSpaceMember,
+  lockRows,
   SpaceDeletionInProgressError,
   spaceTakesWork,
 } from "@rakazo/db";
@@ -40,13 +41,17 @@ export async function lockPointUpload(
 ) {
   if (!(await spaceTakesWork(tx, actor.spaceId))) throw new SpaceDeletionInProgressError();
   if (input.sharedPointAskGrant) {
+    await lockRows(
+      tx,
+      { threads: input.expectedThreadId },
+      { mode: "share", spaceId: actor.spaceId },
+    );
     await lockSharedPointBot(tx, actor, input.botId);
-    await tx.$queryRaw`SELECT id FROM threads WHERE id = ${input.expectedThreadId} AND "spaceId" = ${actor.spaceId} FOR SHARE`;
   }
   if ((await assertPointUpload(tx, actor, input)) !== memberUserId) throw new ChatMovedError();
 }
 
-// Take the bot before its thread. A mode switch must wait through commit.
+// The thread is locked first. A mode switch must wait through commit.
 export async function lockSharedPointBot(
   tx: Prisma.TransactionClient,
   { spaceId, userId }: Pick<Actor, "spaceId" | "userId">,
@@ -55,7 +60,7 @@ export async function lockSharedPointBot(
   const [runtime] = await tx.$queryRaw<Array<{ protected: boolean }>>`
     SELECT row_security_active('artifacts') AS protected, set_config('app.point_upload_user', ${userId}, true)`;
   if (!runtime?.protected) throw new PointSourcesNeedPrivateChatError();
-  await tx.$queryRaw`SELECT id FROM bots WHERE id = ${botId} AND "spaceId" = ${spaceId} FOR SHARE`;
+  await lockRows(tx, { bots: botId }, { mode: "share", spaceId });
 }
 
 export async function assertPointChat(

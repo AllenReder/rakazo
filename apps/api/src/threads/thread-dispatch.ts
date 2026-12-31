@@ -392,9 +392,11 @@ export async function sendThreadMessage(
         const mentionTargets = splitMentionTargets(input.mentions);
         const { alertUserIds, wakeBot } = botChatRecipients(target.botId, mentionTargets);
         if (alertUserIds) await assertBotChatRecipients(tx, actor, target, alertUserIds);
-        if (input.sharedPointAskGrant && sourceBlocks.length) {
+        const sharedPoint = input.sharedPointAskGrant && sourceBlocks.length;
+        if (sharedPoint) {
           if (input.expectedThreadId !== target.threadId)
             throw new PointSourcesNeedPrivateChatError();
+          await lockRows(tx, { threads: target.threadId });
           await lockSharedPointBot(tx, actor, target.botId);
         }
         const { blocks: attachmentBlocks, artifacts } = await resolveSendAttachments(
@@ -422,7 +424,7 @@ export async function sendThreadMessage(
             throw new PointSourcesNeedPrivateChatError();
         }
         // Match message counter locking before inspecting runs, without changing counters on rejection.
-        await lockRows(tx, { threads: target.threadId });
+        if (!sharedPoint) await lockRows(tx, { threads: target.threadId });
         if (sourceBlocks.length) {
           await assertPointChat(
             tx,

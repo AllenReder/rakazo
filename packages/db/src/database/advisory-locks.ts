@@ -115,6 +115,11 @@ export const spacePolicyToolSlotLock = (slot: number) => joined("space-policy-to
 export const spendingLock = (userId: string) => joined("spending", userId);
 export const teamChatAmbientLock = (conversationId: string) =>
   joined("team_chat.ambient", conversationId);
+export const telegramClientBotLock = (botId: string) => pair("telegram-client-bot", botId);
+export const telegramClientAccountLock = (userId: string) =>
+  pair("telegram-client-account", userId);
+export const telegramGroupLock = (chatId: string) => pair("telegram-group", chatId);
+export const telegramGroupTargetLock = (groupId: string) => pair("telegram-group-target", groupId);
 export const threadReadLock = (threadId: string, userId: string) =>
   joined("thread-read", `${threadId}:${userId}`);
 export const userOrganizationsLock = (userId: string) => joined("organizations", userId);
