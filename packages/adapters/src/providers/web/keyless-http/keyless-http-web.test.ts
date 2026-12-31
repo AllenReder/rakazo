@@ -375,6 +375,22 @@ describe("keyless HTTP web provider", () => {
     expect(text).not.toMatch(/CDATA|\]\]>|<p>|entry-content|setup/);
   });
 
+  it("keeps deep text inside its entry and resumes reading later feed fields", async () => {
+    const feed = `<feed><title>News</title><entry><content type="xhtml">
+      <div xmlns="http://www.w3.org/1999/xhtml">${"<span>".repeat(100)}before<![CDATA[ & after]]><script>hidden()</script>${"</span>".repeat(100)}</div>
+      </content></entry><entry><title>Next</title><link href="https://example.test/next"/></entry></feed>`;
+    const provider = new KeylessHttpWebProvider({
+      fetch: async () =>
+        new Response(feed, { headers: { "content-type": "application/atom+xml" } }),
+      resolveHostname: publicResolver,
+    });
+    const result = await webFetchFromTool(provider, ctx, { url: "https://example.test/feed" });
+    expect(result).toMatchObject({
+      title: "News",
+      text: "News\n\nbefore & after\n\nNext\nhttps://example.test/next",
+    });
+  });
+
   it.each([
     [
       "nested HTML",
