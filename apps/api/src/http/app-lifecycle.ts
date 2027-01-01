@@ -43,6 +43,8 @@ export interface AppTestOverrides {
   deploymentCodecs?: readonly DeploymentMessagingProviderCodec[];
   telegramFetch?: typeof fetch;
   telegramLaunchKey?: import("node:crypto").KeyObject;
+  /** Test-only transport for subscription OAuth provider exchanges. */
+  modelOAuthFetch?: typeof fetch;
   logger?: Logger;
   runtime?: AgentRuntime;
   contextStrategy?: AgentContextStrategy;

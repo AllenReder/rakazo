@@ -22,6 +22,7 @@ import {
   userVisibleMessages,
   withLiveStreamingProgress,
 } from "@rakazo/core";
+import { eventLine } from "@rakazo/core/thread-cards";
 import { wrapBareLinks } from "@rakazo/core/user-markdown";
 import { t } from "../i18n.js";
 import { settleMarkdown } from "./live-markdown.js";
@@ -44,7 +45,6 @@ function bubbleStarts(text: string, cache?: RowCache) {
 }
 
 function miniRow(message: ThreadMessage, { userId, splitReplies, cache }: Viewer): Row | undefined {
-  if (message.role === "system") return;
   const images = new Set<string>();
   const files: string[] = [];
   const parts: string[] = [];
@@ -69,6 +69,8 @@ function miniRow(message: ThreadMessage, { userId, splitReplies, cache }: Viewer
       parts.push(block.question);
     } else if (block.kind === "card") {
       parts.push(block.lines.map((line) => `${line.k} → ${line.v}`).join("\n"));
+    } else if (block.kind === "routine_event") {
+      parts.push(eventLine(block, String));
     } else if (
       (block.kind === "image" || block.kind === "file") &&
       isAttachmentImageMimeType(block.mimeType) &&

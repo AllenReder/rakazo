@@ -127,8 +127,8 @@ function MemberPicker({
                   size={32}
                   status={bot.status}
                 />
-                <span className="flex-1 text-body-lg text-foreground" dir="auto">
-                  {bot.name}
+                <span className="flex-1 text-body-lg text-foreground">
+                  <span dir="auto">{bot.name}</span>
                 </span>
               </button>
               <Checkbox

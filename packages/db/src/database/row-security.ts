@@ -151,6 +151,7 @@ export const ROW_SECURITY_MODELS: ReadonlySet<string> = new Set([
   "MemorySuggestion",
   "Artifact",
   "AttachmentUpload",
+  "ArtifactUploadPart",
   "Secret",
   "BotSecret",
   "OrganizationLogin",

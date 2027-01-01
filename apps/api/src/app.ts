@@ -27,6 +27,7 @@ import {
   createLifecycleEmailSender,
   createMediaGenerationProvider,
   createMeetingServices,
+  createModelOAuthLogin,
   createPaymentWalletProvider,
   createPluginMarketplace,
   createPushDelivery,
@@ -109,6 +110,7 @@ import { mountBrowserSync } from "./computers/browser-sync-http.js";
 import { startHomeCleanup } from "./computers/home-cleanup.js";
 import { localSignupAdmitter, mountLocalComputerHost } from "./computers/local-settings.js";
 import { mountScreenTarget } from "./computers/screen-proxy.js";
+import { sweepExpiredArtifactUploadParts } from "./content/artifact-chunked-uploads.js";
 import { mountArtifactHttpRoutes } from "./content/artifact-routes.js";
 import { storeInboundAttachment } from "./content/artifacts.js";
 import { mountPageAppRoutes } from "./content/page-app-routes.js";
@@ -122,7 +124,8 @@ import { sendReferralEmails } from "./email/referral-email.js";
 import type { AppEnv } from "./env.js";
 import { loadEnv, withEnvOverrides } from "./env.js";
 import { mountAppAssociation } from "./http/app-association.js";
-import type { AppLifecycle, AppTestOverrides } from "./http/app-lifecycle.js";
+import type { BaseAppHandles } from "./http/app-handles.js";
+import type { AppTestOverrides } from "./http/app-lifecycle.js";
 import { clientSurfaceLogging } from "./http/client-build.js";
 import {
   clientIpMiddleware,
@@ -164,19 +167,8 @@ const REQUEST_DRAIN_MS = 20_000;
 // Leave a margin before trackConnections' hard socket destroy so 1001 close frames land.
 const DEVICE_DRAIN_MS = 15_000;
 
-export interface AppHandles extends AppLifecycle {
-  app: Hono;
-  prisma: PrismaClient;
-  jobs: JobPublisher;
-  sandbox: SandboxProvider;
+export interface AppHandles extends BaseAppHandles {
   composio?: ComposioProvider;
-  connectors: ConnectorRegistry;
-  messaging?: MessagingSurface;
-  email?: TransactionalEmailProvider;
-  notifications: NotificationProvider;
-  executor: ReturnType<typeof createRunExecutor>;
-  runtime: AgentRuntime;
-  warmPluginMarketplace: () => Promise<void>;
 }
 
 // Startup and everything it schedules (pollers, team chat, the in-memory job
@@ -209,6 +201,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     modelConnectionFetch,
     telegramFetch,
     telegramLaunchKey,
+    modelOAuthFetch,
     pluginRepoFetcher,
     pluginMarketplaceRead,
     logger: loggerOverride,
@@ -304,9 +297,12 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     prisma,
     secrets,
     env.mcpAllowPrivateEndpoint,
+    events,
   );
-  const oauthLogins = new PiOAuthLogins<ModelCredential>(undefined, { prisma, secrets }, (ended) =>
-    recordSignInEnded(analytics, ended),
+  const oauthLogins = new PiOAuthLogins<ModelCredential>(
+    modelOAuthFetch ? createModelOAuthLogin({ fetch: modelOAuthFetch }) : undefined,
+    { prisma, secrets },
+    (ended) => recordSignInEnded(analytics, ended),
   );
   const artifacts = createArtifactStore(env.dataDir, prisma);
   const memory = new MarkdownMemoryStore(prisma);
@@ -636,6 +632,12 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   const stopExpiringSignInNotices = startPeriodicSweep(
     notifyExpiringModelSignIns({ prisma, secretStore: secrets, events, notifications }),
     (error) => getLogger().error("expiring model sign-in notice sweep failed", error),
+  );
+  const stopExpiredUploadPartCleanup = startPeriodicSweep(
+    async (signal) => {
+      await sweepExpiredArtifactUploadParts({ prisma, artifacts })(signal);
+    },
+    (error) => getLogger().error("expired artifact upload part sweep failed", error),
   );
   const meetingRuntime = new PiAgentRuntime();
   const meetingMedia =
@@ -967,7 +969,11 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
         await oauthLogins.abortAll();
         await stopReferralEmails?.();
         const cacheCleanup = await stoppingHomeCleanup;
-        await Promise.all([stopOrganizationDeletions(), stopExpiringSignInNotices()]);
+        await Promise.all([
+          stopOrganizationDeletions(),
+          stopExpiringSignInNotices(),
+          stopExpiredUploadPartCleanup(),
+        ]);
         await reconciler?.stop();
         await oauthTokenUpgrade;
         await mcpArgsMove;

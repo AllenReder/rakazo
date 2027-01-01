@@ -98,11 +98,6 @@ SwiftUI bottom sheets request horizontal bars on the iPhone Duo outer display.
 Drop when Expo UI exposes the vertical bar behavior on the presented sheet
 content.
 
-## `@daytona__sdk@0.231.0.patch`
-
-Tar 8 creates archives as Web streams. Convert the stream to a Node readable
-for object-storage uploads. Drop when the SDK version supports tar 8.
-
 ## `node-gyp@12.4.0.patch`
 
 Tar 8 extracts from an input or a file. Save the downloaded headers to a temporary
@@ -128,7 +123,7 @@ Transitive consumers still on `css-select` 5 / `cheerio-select` 2 pass the
 patch restores those re-exports from `domhandler`. Drop once all consumers
 upgrade to `css-select` 6+ / `domutils` 4.
 
-## `@earendil-works__pi-ai@1.7.0.patch`
+## `@earendil-works__pi-ai@1.12.0.patch`
 
 The desktop bundle needs a static export of Pi's ChatGPT login. Keep the ID token and
 nonce for OpenID verification and accept the original client ID on reauthorization.

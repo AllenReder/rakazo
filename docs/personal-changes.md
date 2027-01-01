@@ -1,6 +1,6 @@
 # What `personal` adds to upstream
 
-One row for each feature or fix that `personal` has and its upstream release (v0.50.0) lacks. Rows leave the list when a merged release contains them. Whether a pull request is still open is left to GitHub.
+One row for each feature or fix that `personal` has and its upstream release (v0.51.0) lacks. Rows leave the list when a merged release contains them. Whether a pull request is still open is left to GitHub.
 
 ## Open upstream pull requests
 
@@ -13,8 +13,8 @@ One row for each feature or fix that `personal` has and its upstream release (v0
 | [#10977](https://github.com/elie222/rakazo/pull/10977) | Point and Ask in shared bot chats for solo Spaces           | `e4d603c988` | `20270319000000_shared_point_ask`, `20270320000000_point_ask_guards`, `20270321000000_point_ask_lifecycle` |
 | [#11006](https://github.com/elie222/rakazo/pull/11006) | Choose a routine's model and thinking level                 | `274fa0a171` | `20270320000005_manual_routine_model_snapshot`                                                             |
 | [#11031](https://github.com/elie222/rakazo/pull/11031) | Send routine results to selected group chats                | `8cef6a5662` | `20270321000000_routine_result_delivery`                                                                   |
-| [#11167](https://github.com/elie222/rakazo/pull/11167) | Attach files and pictures in the menu bar chat              | `8e5cc8185b` |                                                                                                            |
-| [#11182](https://github.com/elie222/rakazo/pull/11182) | Formatted replies and CJK link endings in the menu bar chat | `1e5a8792f6` |                                                                                                            |
+| [#11167](https://github.com/elie222/rakazo/pull/11167) | Attach files and pictures in the menu bar chat              | `4caae93f4d` |                                                                                                            |
+| [#11182](https://github.com/elie222/rakazo/pull/11182) | Formatted replies and CJK link endings in the menu bar chat | `119a48acc5` |                                                                                                            |
 
 ## Only on `personal`
 
@@ -28,7 +28,6 @@ Kept through every upstream merge. “Check” is what an upstream change can br
 | `linux/amd64` server images only                        | `bd77089e8e`; `publish-server-image.yml`                                                                                       | Other branches and version tags still build both platforms                                                                                                                         |
 | Pull request checks in the fork                         | `ci.yml`, `security.yml`, `.github/scripts/personal-native.sh`                                                                 | Pull requests into `personal` run Tests on GitHub's runners, and native jobs only for native changes                                                                               |
 | Locally signed Mac app without an update feed           | `apps/desktop/electron-builder.personal.cjs`                                                                                   | The app uses the configured Keychain certificate and has no `app-update.yml`                                                                                                       |
-| Patched `ws` and `js-yaml`                              | `pnpm-workspace.yaml`, `apps/web/package.json`, `packages/adapters/package.json`                                               | Drop these pins when upstream covers `ws` 7.5.16 and 8.23.4 and `js-yaml` 3.15.3 and 4.3.3 or later in each major version.                                                         |
 | Bounded text scans                                      | Native Markdown tables, TinyASR model URLs and model picker grouping                                                           | Keep the same table detection, model file paths and model families when taking upstream fixes.                                                                                     |
 | Default password hashing in tests                       | API, auth and test harnesses                                                                                                   | Keep the production password path in integration and end-to-end tests.                                                                                                             |
 | Bounded feed parsing                                    | `packages/adapters/src/providers/web/keyless-http/`                                                                            | Deeply nested RSS and Atom fields retain their text without building an unbounded DOM.                                                                                             |
