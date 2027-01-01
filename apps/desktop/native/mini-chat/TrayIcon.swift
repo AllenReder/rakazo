@@ -16,32 +16,32 @@ final class TrayIcon {
   @ObservationIgnored var panelVisible = false { didSet { settle() } }
   @ObservationIgnored var portraitCovers = false { didSet { settle() } }
   @ObservationIgnored private let onChange: (CGImage?) -> Void
-  @ObservationIgnored private var requested: (id: String, icon: String?)?
+  @ObservationIgnored private var requested: Bot?
+  @ObservationIgnored private var next: Face?
   @ObservationIgnored private var loading: Task<Void, Never>?
-  @ObservationIgnored private var waiting: Face??
 
   init(onChange: @escaping (CGImage?) -> Void) { self.onChange = onChange }
 
   func show(_ bot: Bot?) {
-    guard requested?.id != bot?.id || requested?.icon != bot?.icon else { return }
-    requested = bot.map { ($0.id, $0.icon) }
+    guard !Self.match(requested, bot) else { return }
+    requested = bot
     loading?.cancel()
     loading = Task {
-      var next: Face?
-      if let bot, let image = await Portrait.load(bot) { next = Face(bot: bot, image: image) }
+      var loaded: Face?
+      if let bot, let image = await Portrait.load(bot) { loaded = Face(bot: bot, image: image) }
       guard !Task.isCancelled else { return }
-      waiting = .some(next)
+      next = loaded
       settle()
     }
   }
 
   private func settle() {
-    guard !panelVisible || portraitCovers, let next = waiting else { return }
-    waiting = nil
-    guard face != nil || next != nil else { return }
+    guard !panelVisible || portraitCovers, !Self.match(face?.bot, next?.bot) else { return }
     face = next
     onChange(next.flatMap(Self.render))
   }
+
+  private static func match(_ a: Bot?, _ b: Bot?) -> Bool { a?.id == b?.id && a?.icon == b?.icon }
 
   private static func render(_ face: Face) -> CGImage? {
     let dark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua

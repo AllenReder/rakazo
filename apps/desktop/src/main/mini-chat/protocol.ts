@@ -15,7 +15,6 @@ export const anchor = z.object({
   y: z.number(),
   width: z.number().positive(),
   height: z.number().positive(),
-  iconSlotWidth: z.number().positive().optional(),
 });
 export type MenuAnchor = z.infer<typeof anchor>;
 export const miniBotLimit = 200;

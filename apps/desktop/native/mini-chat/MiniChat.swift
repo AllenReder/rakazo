@@ -226,8 +226,7 @@ final class MiniChat: NSObject, NSApplicationDelegate {
     let screen =
       NSScreen.screens.first(where: { $0.frame.intersects(anchor) }) ?? NSScreen.main ?? primary
     let frame = screen.frame
-    let slot = min(bounds.iconSlotWidth ?? anchor.width, anchor.width)
-    let x = anchor.isEmpty ? frame.midX : anchor.minX + slot / 2
+    let x = anchor.isEmpty ? frame.midX : anchor.midX
     let margin = MenuFlight.chatWidth / 2 + 9
     let center = min(frame.maxX - margin, max(frame.minX + margin, x))
     menuHeight = max(NSStatusBar.system.thickness, frame.maxY - screen.visibleFrame.maxY)

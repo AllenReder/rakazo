@@ -1,5 +1,5 @@
 import type { ListedBot } from "@rakazo/contracts";
-import { FIRST_BOT_SPAWN_KEY, parseBotAvatarValue } from "@rakazo/contracts";
+import { FIRST_BOT_SPAWN_KEY, LEGACY_FIRST_BOT_NAME, parseBotAvatarValue } from "@rakazo/contracts";
 import {
   chatSnoozed,
   displayName,
@@ -13,8 +13,17 @@ import { miniBotLimit, miniSnippetLength } from "./protocol.js";
 
 export type MenuBot = Pick<
   ListedBot,
-  "id" | "name" | "threadId" | "unread" | "color" | "avatarSet" | "notifyOnFinish" | "updatedAt"
-> & { version?: string; photo?: string; preview?: string; rank: number };
+  | "id"
+  | "name"
+  | "threadId"
+  | "unread"
+  | "color"
+  | "avatarSet"
+  | "notifyOnFinish"
+  | "updatedAt"
+  | "isPrimary"
+  | "spawnKey"
+> & { version?: string; photo?: string; preview?: string };
 
 // Reserve room for 200 escaped names, thread IDs, snippets and labels in a 4 MiB packet.
 const iconBudget = 4 * 1024 * 1024 - 640 * 1024;
@@ -42,21 +51,17 @@ function artwork({ id, color, avatarSet }: MenuBot) {
   if (svg.length <= 48000) return `data:image/svg+xml;base64,${svg.toString("base64")}`;
 }
 
-/** The primary bot comes first, then the one the account started with, as first-bot.ts finds it. */
-function trayRank({ isPrimary, spawnKey, name }: ListedBot) {
-  if (isPrimary) return 2;
-  return spawnKey === FIRST_BOT_SPAWN_KEY || name === "Chief" ? 1 : 0;
-}
-
-/** The unread bot to show on the status item: the highest rank, then the latest message. */
+/** The unread bot to show on the status item: the chief, or else the one with the latest message. */
 export function trayBot(bots: readonly MenuBot[]) {
+  const chief =
+    bots.find((bot) => bot.isPrimary) ??
+    bots.find((bot) => bot.spawnKey === FIRST_BOT_SPAWN_KEY) ??
+    bots.find((bot) => bot.name === LEGACY_FIRST_BOT_NAME);
+  if (chief?.unread) return chief;
   return bots
     .filter((bot) => bot.unread)
     .reduce<MenuBot | undefined>(
-      (best, bot) =>
-        !best || bot.rank > best.rank || (bot.rank === best.rank && bot.updatedAt > best.updatedAt)
-          ? bot
-          : best,
+      (latest, bot) => (latest && latest.updatedAt >= bot.updatedAt ? latest : bot),
       undefined,
     );
 }
@@ -92,7 +97,8 @@ export function rosterForSpace(
       color,
       avatarSet: bot.avatarSet,
       notifyOnFinish: bot.notifyOnFinish,
-      rank: trayRank(bot),
+      isPrimary: bot.isPrimary,
+      spawnKey: bot.spawnKey,
       version,
       photo: version && old?.version === version ? old.photo : photo,
     });

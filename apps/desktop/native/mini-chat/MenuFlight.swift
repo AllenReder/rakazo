@@ -163,7 +163,7 @@ struct MenuMark: View {
   var body: some View {
     if let mark = Self.mark {
       Image(nsImage: mark).renderingMode(.template)
-        .resizable().scaledToFit().frame(width: 18, height: 18)
+        .resizable().scaledToFit().frame(width: MenuFlight.traySize, height: MenuFlight.traySize)
         .foregroundStyle(.primary)
     }
   }

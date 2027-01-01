@@ -280,11 +280,11 @@ it("puts the unread primary bot on the status item, then the bot with the latest
   };
   const older = { id: "old", threadId: "1", updatedAt: "2027-01-01T08:00:00.000Z" };
   const newer = { id: "new", threadId: "2", updatedAt: "2027-01-01T09:00:00.000Z" };
-  const firstBot = { ...older, id: "chief", threadId: "3", name: "Chief" };
+  const chief = { ...older, id: "chief", threadId: "3", name: "Chief" };
   expect(await shown(older, newer)).toBe("new");
-  expect(await shown(older, newer, firstBot)).toBe("chief");
-  expect(await shown({ ...older, isPrimary: true }, newer, firstBot)).toBe("old");
-  expect(await shown({ ...older, isPrimary: true, unread: false }, newer)).toBe("new");
+  expect(await shown(older, newer, chief)).toBe("chief");
+  expect(await shown({ ...older, isPrimary: true }, newer, chief)).toBe("old");
+  expect(await shown({ ...older, isPrimary: true, unread: false }, newer, chief)).toBe("new");
   expect(await shown({ ...older, unread: false }, { ...newer, unread: false })).toBeUndefined();
 });
 

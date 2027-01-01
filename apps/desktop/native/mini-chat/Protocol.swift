@@ -3,7 +3,6 @@ import Foundation
 // Mirrors mini-chat/protocol.ts. The main process adds the tray bounds in Electron points.
 struct Anchor: Codable, Equatable {
   let x, y, width, height: CGFloat
-  var iconSlotWidth: CGFloat?
 
   func frame(primaryTop: CGFloat) -> CGRect {
     CGRect(x: x, y: primaryTop - y - height, width: width, height: height)
