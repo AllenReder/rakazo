@@ -1,10 +1,12 @@
 import type { Actor, MessageBlock, SearchHit } from "@rakazo/contracts";
 import { GROUP_MEMBER_MIN } from "@rakazo/contracts";
 import {
+  artifactTypeLabel,
   displayName,
   escapeJsonSearchWildcards,
   escapeSearchWildcards,
   extractLinksFromText,
+  formatFileSize,
   matchesSearchQuery,
   snippetAroundMatch,
   visibleTranscriptBlock,
@@ -37,6 +39,10 @@ const UNINDEXED_SCAN_LIMIT = 200;
  * paging so deliveries can't fill the candidate pages; `kind` stays plaintext when encrypted.
  */
 const NOT_DELIVERY = Prisma.sql`NOT (m.blocks @> ${JSON.stringify([{ kind: "delivery" }])}::jsonb)`;
+
+function fileSnippet({ mimeType, size }: { mimeType: string; size: number }): string {
+  return [artifactTypeLabel(mimeType), formatFileSize(size)].filter(Boolean).join(" · ");
+}
 
 interface MessageMatch {
   sql: Prisma.Sql;
@@ -361,7 +367,7 @@ export async function querySpaceSearch(
         botId: artifact.botId,
         botName: artifact.bot.name,
         title: artifact.name,
-        snippet: `${artifact.mimeType}, ${artifact.size} bytes`,
+        snippet: fileSnippet(artifact),
         artifactId: artifact.id,
         messageId: message.id,
         seq: message.seq,
@@ -402,7 +408,7 @@ export async function querySpaceSearch(
         groupId: artifact.groupId,
         groupName: artifact.group.name,
         title: artifact.name,
-        snippet: `${artifact.mimeType}, ${artifact.size} bytes`,
+        snippet: fileSnippet(artifact),
         artifactId: artifact.id,
         messageId: message.id,
         seq: message.seq,

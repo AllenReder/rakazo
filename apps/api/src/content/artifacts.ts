@@ -55,7 +55,7 @@ import {
 
 import { ArtifactListCursorError, artifactListCursor } from "./artifact-list-cursor.js";
 
-function resolveOwnedAttachmentMimeType(name: string, mimeType: string): string {
+export function resolveOwnedAttachmentMimeType(name: string, mimeType: string): string {
   const inferredType = inferAttachmentMimeType(name, mimeType);
   const resolved =
     inferredType &&
