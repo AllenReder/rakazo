@@ -29,7 +29,7 @@ import { loadMessageImage, loadPhoto } from "./photos.js";
 import type { MenuAnchor, MiniAttachments, MiniChatAction, MiniChatUpdate } from "./protocol.js";
 import { miniAttachmentMaxCount, miniChatAction, miniChatUpdate } from "./protocol.js";
 import type { MenuBot } from "./roster.js";
-import { cachePhoto, panelBots, rosterForSpace } from "./roster.js";
+import { cachePhoto, panelBots, rosterForSpace, trayBot } from "./roster.js";
 import { createMiniRpc } from "./rpc.js";
 import { followMiniChat, miniChatPages } from "./thread.js";
 
@@ -43,6 +43,8 @@ type Options = {
   previewSource: () => "page" | "background" | undefined;
   splitReplies: () => boolean;
   coverTray: (covered: boolean) => void;
+  /** A PNG at twice the size of the mark, or undefined for the mark. */
+  showTrayIcon: (png: string | undefined) => void;
   changed: () => void;
   failed: () => void;
   start: (receive: (value: unknown) => void, failed: () => void) => MiniChatPipe;
@@ -137,6 +139,7 @@ export function createMiniChat(options: Options) {
   }
   function stopPanel() {
     close();
+    options.showTrayIcon(undefined);
     options.coverTray(false);
     const previous = panel;
     panel = { state: "closed" };
@@ -209,7 +212,14 @@ export function createMiniChat(options: Options) {
       if (isDeepStrictEqual(roster, lastRoster)) return;
       const rows = panelBots(roster.bots, lastRoster?.bots);
       lastRoster = roster;
-      write({ type: "roster", session, labels: roster.labels, attachments, bots: rows });
+      write({
+        type: "roster",
+        session,
+        labels: roster.labels,
+        attachments,
+        bots: rows,
+        trayBotId: trayBot(roster.bots)?.id,
+      });
       return;
     }
     try {
@@ -391,6 +401,7 @@ export function createMiniChat(options: Options) {
         write({ type: "restored", session, nonce: action.nonce });
       return;
     }
+    if (action.type === "trayIcon") return options.showTrayIcon(action.data);
     if (action.type === "close") return close();
     const { botId, threadId } = action;
     const bot = bots.get(botId);

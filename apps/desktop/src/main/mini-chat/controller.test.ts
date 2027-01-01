@@ -41,6 +41,7 @@ async function connect({ spaceId = "design", streamReplies = false, paused = fal
   const failed = vi.fn();
   const reveal = vi.fn();
   const coverTray = vi.fn();
+  const showTrayIcon = vi.fn();
   const photo = vi.fn<(request: Request) => Promise<Response>>();
   const packets: MiniChatUpdate[] = [];
   const requests: {
@@ -72,6 +73,7 @@ async function connect({ spaceId = "design", streamReplies = false, paused = fal
     previewSource: () => previewSource,
     splitReplies: () => splitReplies,
     coverTray,
+    showTrayIcon,
     start(input, fail) {
       receive = input;
       crash = fail;
@@ -186,6 +188,7 @@ async function connect({ spaceId = "design", streamReplies = false, paused = fal
     },
     ready: () => receive({ type: "ready" }),
     coverTray,
+    showTrayIcon,
     crash: () => crash(),
     action: (data: object) => receive({ session: packets[0]?.session, ...data }),
     frame(data: object, stream = notifications) {
@@ -261,9 +264,28 @@ it("returns the status image to Electron if a panel vanishes during the avatar f
     nonce: "close-1",
   });
   f.action({ type: "tray", covered: true });
+  f.action({ type: "trayIcon", data: "AAAA" });
+  expect(f.showTrayIcon).toHaveBeenLastCalledWith("AAAA");
   f.crash();
   f.action({ type: "tray", covered: true });
   expect(f.coverTray).toHaveBeenLastCalledWith(false);
+  expect(f.showTrayIcon).toHaveBeenLastCalledWith(undefined);
+});
+
+it("puts the unread primary bot on the status item, then the bot with the latest message", async () => {
+  const f = await readyPanel();
+  const shown = async (...bots: object[]) => {
+    await f.setBots(bots.map((bot) => ({ ...first, ...bot })));
+    return f.updates("roster").at(-1)?.trayBotId;
+  };
+  const older = { id: "old", threadId: "1", updatedAt: "2027-01-01T08:00:00.000Z" };
+  const newer = { id: "new", threadId: "2", updatedAt: "2027-01-01T09:00:00.000Z" };
+  const firstBot = { ...older, id: "chief", threadId: "3", name: "Chief" };
+  expect(await shown(older, newer)).toBe("new");
+  expect(await shown(older, newer, firstBot)).toBe("chief");
+  expect(await shown({ ...older, isPrimary: true }, newer, firstBot)).toBe("old");
+  expect(await shown({ ...older, isPrimary: true, unread: false }, newer)).toBe("new");
+  expect(await shown({ ...older, unread: false }, { ...newer, unread: false })).toBeUndefined();
 });
 
 it("uses the signed-in Space without a web client and pins reads and sends to the selected thread", async () => {

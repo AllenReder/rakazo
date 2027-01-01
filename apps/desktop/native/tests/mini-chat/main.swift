@@ -766,6 +766,17 @@ do {
   precondition(panel.draft(bots[0].key).text == "Early" && !sent.contains { $0.type == .send })
 }
 
+// The status item's portrait opens its own chat. A bot that has left the roster opens the last one.
+do {
+  let panel = Conversation(session: "portrait", bots: bots, labels: labels) { _ in }
+  panel.toggle(from: bots[2].id)
+  precondition(panel.stage == .chat && panel.active.id == bots[2].id && panel.flight.position == 2)
+  panel.toggle(from: bots[0].id)
+  precondition(panel.stage == .hidden && panel.active.id == bots[2].id)
+  panel.toggle(from: "gone")
+  precondition(panel.stage == .chat && panel.active.id == bots[2].id)
+}
+
 // Attachments belong to one draft. They travel ahead of their message, survive
 // a failed send and disappear once it is accepted.
 do {

@@ -347,8 +347,10 @@ final class Conversation {
     onStageChange?(next)
   }
 
-  func toggle() {
-    if stage == .chat { dismiss() } else { present(.chat, focus: true) }
+  /// Opening from the status item goes to the bot whose portrait it shows.
+  func toggle(from trayBot: String? = nil) {
+    if stage == .chat { return dismiss() }
+    present(.chat, bot: bots.first { $0.id == trayBot }, focus: true)
   }
 
   func dismiss() {

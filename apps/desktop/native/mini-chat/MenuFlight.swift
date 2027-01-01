@@ -35,6 +35,7 @@ import SwiftUI
   static let reply = MenuFlight(visible: 1, composing: 1)
   static let chat = MenuFlight(visible: 1, expanded: 1, composing: 1)
 
+  static let traySize: CGFloat = 18
   static let closeTime = 0.39
   static let openMotion = Animation.spring(duration: 0.52, bounce: 0.29)
   var visible: CGFloat = 0
@@ -97,7 +98,7 @@ import SwiftUI
   }
   var size: CGFloat {
     let t = min(1.06, iconProgress)
-    return 18 + 22 * t * (1.42 - 0.42 * t)
+    return Self.traySize + 22 * t * (1.42 - 0.42 * t)
   }
   var sideways: CGFloat { smooth(iconProgress, 0, 1) }
   var arrow: CGFloat { smooth(travel, 0.38, 0.78) }
@@ -131,6 +132,8 @@ import SwiftUI
   }
   var sheet: CGFloat { smooth(visible, 0.08, 0.62) }
   func portrait(logo: Bool) -> CGFloat { smooth(visible, 0.03, logo ? 0.44 : 0.69) }
+  // The portrait has faded in over the whole status item, whichever avatar it is.
+  var coversTray: Bool { portrait(logo: false) == 1 }
   var atTray: Bool { visible <= 0.03 }
   var remainingCloseTime: TimeInterval { atTray ? 0 : Self.closeTime * min(1, visible) }
 }

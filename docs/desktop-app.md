@@ -140,6 +140,8 @@ you are.
 - Esc in the message box: stop the bot's reply.
 - Typing anywhere outside a text field starts a message.
 
-The dock icon shows a badge count of unread chats. The tray icon also shows unread chats and
+The dock icon shows a badge count of unread chats. The tray icon also shows unread chats. While
+the macOS menu bar chat is on, it shows the avatar of the primary bot if that is unread, or else
+of the bot with the latest unread message, and clicking it opens that chat. The tray icon also
 includes **Quick Ask** to bring Rakazo forward and focus the composer. On macOS, the menu bar lists
 up to five recently active bots and a **Settings…** (`⌘,`) item.

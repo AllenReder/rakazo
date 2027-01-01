@@ -1,5 +1,5 @@
 import type { ListedBot } from "@rakazo/contracts";
-import { parseBotAvatarValue } from "@rakazo/contracts";
+import { FIRST_BOT_SPAWN_KEY, parseBotAvatarValue } from "@rakazo/contracts";
 import {
   chatSnoozed,
   displayName,
@@ -14,7 +14,7 @@ import { miniBotLimit, miniSnippetLength } from "./protocol.js";
 export type MenuBot = Pick<
   ListedBot,
   "id" | "name" | "threadId" | "unread" | "color" | "avatarSet" | "notifyOnFinish" | "updatedAt"
-> & { version?: string; photo?: string; preview?: string };
+> & { version?: string; photo?: string; preview?: string; rank: number };
 
 // Reserve room for 200 escaped names, thread IDs, snippets and labels in a 4 MiB packet.
 const iconBudget = 4 * 1024 * 1024 - 640 * 1024;
@@ -40,6 +40,25 @@ function artwork({ id, color, avatarSet }: MenuBot) {
   if (!data.startsWith(prefix)) return;
   const svg = Buffer.from(decodeURIComponent(data.slice(prefix.length)));
   if (svg.length <= 48000) return `data:image/svg+xml;base64,${svg.toString("base64")}`;
+}
+
+/** The primary bot comes first, then the one the account started with, as first-bot.ts finds it. */
+function trayRank({ isPrimary, spawnKey, name }: ListedBot) {
+  if (isPrimary) return 2;
+  return spawnKey === FIRST_BOT_SPAWN_KEY || name === "Chief" ? 1 : 0;
+}
+
+/** The unread bot to show on the status item: the highest rank, then the latest message. */
+export function trayBot(bots: readonly MenuBot[]) {
+  return bots
+    .filter((bot) => bot.unread)
+    .reduce<MenuBot | undefined>(
+      (best, bot) =>
+        !best || bot.rank > best.rank || (bot.rank === best.rank && bot.updatedAt > best.updatedAt)
+          ? bot
+          : best,
+      undefined,
+    );
 }
 
 /** Preserve the strip order as new replies move chats in the main window. */
@@ -73,6 +92,7 @@ export function rosterForSpace(
       color,
       avatarSet: bot.avatarSet,
       notifyOnFinish: bot.notifyOnFinish,
+      rank: trayRank(bot),
       version,
       photo: version && old?.version === version ? old.photo : photo,
     });

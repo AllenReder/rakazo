@@ -41,9 +41,13 @@ final class ChatStatusItem: NSObject {
     moved()
   }
 
-  func cover(_ covered: Bool) {
-    // Keep the same hit area when the panel draws the mark over the menu bar.
-    item.button?.image = covered ? nil : MenuMark.mark
+  /// The unread bot to show in place of the mark.
+  var face: NSImage? { didSet { draw() } }
+  var covered = false { didSet { draw() } }
+
+  private func draw() {
+    // Keep the same hit area when the panel draws the image over the menu bar.
+    item.button?.image = covered ? nil : face ?? MenuMark.mark
   }
 
   @objc private func moved() {

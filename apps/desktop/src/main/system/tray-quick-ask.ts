@@ -76,6 +76,7 @@ export function registerDesktopTrayQuickAsk(
   const hasMenuBadges = isMac && Number.parseInt(systemRelease, 10) >= 23;
   let unreadCount = 0;
   let tray: Tray | undefined;
+  let mark: Electron.NativeImage | undefined;
   let trayIcon: Electron.NativeImage | undefined;
   let iconSlotWidth: number | undefined;
   let covered = false;
@@ -119,6 +120,14 @@ export function registerDesktopTrayQuickAsk(
       );
       covered = next;
       if (!covered) updateUnreadTitle();
+    },
+    showTrayIcon(png) {
+      const face =
+        png && nativeImage.createFromBuffer(Buffer.from(png, "base64"), { scaleFactor: 2 });
+      const next = face && !face.isEmpty() ? face : mark;
+      if (!tray || !next || next === trayIcon) return;
+      trayIcon = next;
+      if (!covered) tray.setImage(next);
     },
   });
 
@@ -201,6 +210,8 @@ export function registerDesktopTrayQuickAsk(
 
   function updateUnreadTitle() {
     if (covered) return;
+    // The menu bar chat shows an unread bot's avatar instead.
+    if (mini?.ready) return tray?.setTitle("");
     tray?.setTitle(unreadCount > 99 ? "99+" : unreadCount ? String(unreadCount) : "");
   }
 
@@ -313,6 +324,7 @@ export function registerDesktopTrayQuickAsk(
     }
     manualMenu = mini?.ready ? contextMenu : undefined;
     tray.setContextMenu(manualMenu ? null : contextMenu);
+    if (isMac) updateUnreadTitle();
   }
 
   pointAsk?.onChange(refreshMenu);
@@ -365,7 +377,7 @@ export function registerDesktopTrayQuickAsk(
         if (image.isEmpty()) throw new Error("Desktop tray icon could not be loaded");
         tray = new Tray(isMac ? image : image.resize({ width: 18, height: 18 }));
         if (mini) {
-          trayIcon = image;
+          mark = trayIcon = image;
           iconSlotWidth = tray.getBounds().width || undefined;
           const showMenu = () => {
             if (manualMenu) tray?.popUpContextMenu(manualMenu);
@@ -388,7 +400,6 @@ export function registerDesktopTrayQuickAsk(
           tray = undefined;
         });
         tray.setToolTip("Rakazo");
-        if (isMac) updateUnreadTitle();
         refreshMenu();
       })(),
     );

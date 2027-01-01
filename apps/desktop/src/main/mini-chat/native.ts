@@ -72,6 +72,7 @@ export function nativeMenuChat(
       previewSource: () => (previews ? "background" : undefined),
       splitReplies: () => false,
       coverTray: () => {},
+      showTrayIcon: () => {},
       changed() {
         if (chat?.ready) send({ type: "ready" });
       },
