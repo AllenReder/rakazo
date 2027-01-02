@@ -76,17 +76,15 @@ export function registerDesktopTrayQuickAsk(
   const hasMenuBadges = isMac && Number.parseInt(systemRelease, 10) >= 23;
   let unreadCount = 0;
   let tray: Tray | undefined;
-  let trayIcon: Electron.NativeImage | undefined;
-  let iconSlotWidth: number | undefined;
+  let mark: Electron.NativeImage | undefined;
+  let face: Electron.NativeImage | undefined;
   let covered = false;
   let manualMenu: Menu | undefined;
   const recentByWindow = new WeakMap<WebContents, DesktopRecentBot[]>();
   const mini = installMiniChat({
     anchor() {
       const bounds = tray?.getBounds();
-      return bounds?.width && bounds.height && !desktop.setupWindow
-        ? { ...bounds, iconSlotWidth }
-        : undefined;
+      return bounds?.width && bounds.height && !desktop.setupWindow ? bounds : undefined;
     },
     refreshMenu,
     openBot(botId, origin) {
@@ -108,19 +106,27 @@ export function registerDesktopTrayQuickAsk(
       if (win) open(win);
     },
     coverTray(next) {
-      if (!tray || !trayIcon || covered === next) return;
-      // Keep the status item's hit area and unread title in place while AppKit
-      // animates the icon across the menu bar boundary.
-      const size = trayIcon.getSize();
-      tray.setImage(
-        next
-          ? nativeImage.createFromBitmap(Buffer.alloc(size.width * size.height * 4), size)
-          : trayIcon,
-      );
       covered = next;
-      if (!covered) updateUnreadTitle();
+      drawTray();
+    },
+    showTrayIcon(png) {
+      face = png
+        ? nativeImage.createFromBuffer(Buffer.from(png, "base64"), { scaleFactor: 2 })
+        : undefined;
+      drawTray();
     },
   });
+
+  function drawTray() {
+    if (!tray || !mark) return;
+    // Keep the status item's hit area while AppKit animates the icon across the menu bar boundary.
+    const size = mark.getSize();
+    tray.setImage(
+      covered
+        ? nativeImage.createFromBitmap(Buffer.alloc(size.width * size.height * 4), size)
+        : (face ?? mark),
+    );
+  }
 
   function reveal(
     focusComposer: boolean,
@@ -200,8 +206,9 @@ export function registerDesktopTrayQuickAsk(
   }
 
   function updateUnreadTitle() {
-    if (covered) return;
-    tray?.setTitle(unreadCount > 99 ? "99+" : unreadCount ? String(unreadCount) : "");
+    // The menu bar chat shows an unread bot's avatar instead.
+    const count = mini?.ready ? 0 : unreadCount;
+    tray?.setTitle(count > 99 ? "99+" : count ? String(count) : "");
   }
 
   function currentContents() {
@@ -313,6 +320,7 @@ export function registerDesktopTrayQuickAsk(
     }
     manualMenu = mini?.ready ? contextMenu : undefined;
     tray.setContextMenu(manualMenu ? null : contextMenu);
+    if (isMac) updateUnreadTitle();
   }
 
   pointAsk?.onChange(refreshMenu);
@@ -365,8 +373,7 @@ export function registerDesktopTrayQuickAsk(
         if (image.isEmpty()) throw new Error("Desktop tray icon could not be loaded");
         tray = new Tray(isMac ? image : image.resize({ width: 18, height: 18 }));
         if (mini) {
-          trayIcon = image;
-          iconSlotWidth = tray.getBounds().width || undefined;
+          mark = image;
           const showMenu = () => {
             if (manualMenu) tray?.popUpContextMenu(manualMenu);
           };
@@ -388,7 +395,6 @@ export function registerDesktopTrayQuickAsk(
           tray = undefined;
         });
         tray.setToolTip("Rakazo");
-        if (isMac) updateUnreadTitle();
         refreshMenu();
       })(),
     );

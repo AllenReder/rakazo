@@ -47,12 +47,13 @@ final class MiniChat: NSObject, NSApplicationDelegate {
   #if NATIVE_MENU_CHAT
   private var statusItem: ChatStatusItem?
   private var covered = false {
-    didSet { statusItem?.cover(covered) }
+    didSet { statusItem?.covered = covered }
   }
   #else
   private var covered = false
   #endif
   private let menuBar = MenuBarAppearance()
+  private lazy var trayIcon = TrayIcon { [weak self] in self?.showTrayIcon($0) }
   private var chat: Conversation?
   private var anchor = NSRect.zero
   private var menuHeight: CGFloat = 0
@@ -114,7 +115,9 @@ final class MiniChat: NSObject, NSApplicationDelegate {
   }
 
   private func receive(_ update: Update) {
-    if chat == nil, case .roster(let bots, let labels, let rules) = update.event, !bots.isEmpty {
+    if chat == nil, case .roster(let bots, let labels, let rules, let trayBot) = update.event,
+      !bots.isEmpty
+    {
       let chat = Conversation(
         session: update.session, bots: bots, labels: labels, rules: rules, emit: Self.emit)
       chat.onStageChange = { [weak self] stage in self?.refresh(stage) }
@@ -130,15 +133,18 @@ final class MiniChat: NSObject, NSApplicationDelegate {
       #endif
       // Building the panel takes several frames. Do it before the first click.
       place(under: Anchor(x: 0, y: 0, width: 0, height: 0), chat: chat)
+      trayIcon.show(bots.first { $0.id == trayBot })
       return
     }
     guard let chat, chat.session == update.session else { return }
     switch update.event {
-    case .roster(let bots, let labels, let rules):
+    case .roster(let bots, let labels, let rules, let trayBot):
       chat.roster(bots, labels: labels, rules: rules)
+      trayIcon.show(chat.bots.first { $0.id == trayBot })
     case .toggle(let bounds):
       if chat.stage != .chat { place(under: bounds, chat: chat) }
-      chat.toggle()
+      // Until the panel is gone, its own portrait is the one under the pointer.
+      chat.toggle(from: panel.isVisible ? nil : trayIcon.face?.bot.id)
       // Clicking the icon asks for the chat, so typing goes to it. A preview never takes focus.
       if chat.stage == .chat { panel.makeKey() }
     case .restored(let nonce):
@@ -220,8 +226,7 @@ final class MiniChat: NSObject, NSApplicationDelegate {
     let screen =
       NSScreen.screens.first(where: { $0.frame.intersects(anchor) }) ?? NSScreen.main ?? primary
     let frame = screen.frame
-    let slot = min(bounds.iconSlotWidth ?? anchor.width, anchor.width)
-    let x = anchor.isEmpty ? frame.midX : anchor.minX + slot / 2
+    let x = anchor.isEmpty ? frame.midX : anchor.midX
     let margin = MenuFlight.chatWidth / 2 + 9
     let center = min(frame.maxX - margin, max(frame.minX + margin, x))
     menuHeight = max(NSStatusBar.system.thickness, frame.maxY - screen.visibleFrame.maxY)
@@ -232,8 +237,8 @@ final class MiniChat: NSObject, NSApplicationDelegate {
       width: MenuFlight.panelWidth, height: height)
     if panel.frame != target { panel.setFrame(target, display: true) }
     let view = MiniView(
-      chat: chat, menuBar: menuBar, menuHeight: menuHeight, iconOffset: x - center,
-      iconCenterY: frame.maxY - anchor.midY)
+      chat: chat, menuBar: menuBar, trayIcon: trayIcon, menuHeight: menuHeight,
+      iconOffset: x - center, iconCenterY: frame.maxY - anchor.midY)
     if let host = panel.contentView as? NSHostingView<MiniView> {
       if host.rootView.menuHeight != menuHeight || host.rootView.iconOffset != view.iconOffset
         || host.rootView.iconCenterY != view.iconCenterY
@@ -293,9 +298,23 @@ final class MiniChat: NSObject, NSApplicationDelegate {
     }
   }
 
+  private func showTrayIcon(_ image: CGImage?) {
+    #if NATIVE_MENU_CHAT
+    statusItem?.face = image.map {
+      NSImage(cgImage: $0, size: CGSize(width: MenuFlight.traySize, height: MenuFlight.traySize))
+    }
+    #else
+    let png = image.flatMap {
+      NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:])
+    }
+    Self.emit(Action(type: .trayIcon, session: chat?.session, data: png))
+    #endif
+  }
+
   private func hidePanel() {
     panel.orderOut(nil)
     menuBar.stop()
+    trayIcon.panelVisible = false
   }
 
   private func refresh(_ stage: Stage) {
@@ -323,6 +342,7 @@ final class MiniChat: NSObject, NSApplicationDelegate {
     }
     menuBar.start()
     if !panel.isVisible {
+      trayIcon.panelVisible = true
       panel.orderFrontRegardless()
       panel.displayIfNeeded()
     }

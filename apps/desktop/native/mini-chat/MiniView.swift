@@ -3,6 +3,7 @@ import SwiftUI
 struct MiniView: View {
   let chat: Conversation
   let menuBar: MenuBarAppearance
+  let trayIcon: TrayIcon
   let menuHeight: CGFloat
   let iconOffset: CGFloat
   let iconCenterY: CGFloat
@@ -14,6 +15,7 @@ struct MiniView: View {
       flight: chat.flight
     )
     .environment(menuBar)
+    .environment(trayIcon)
     // Set above the animated panel: an action never equals the last one, so in there every frame
     // would lay out all the text again.
     .environment(
@@ -28,6 +30,7 @@ struct MiniView: View {
 // Interpolate once, then lay out the sheet, summary and portraits from the
 // same frame, including when a gesture reverses an in-flight transition.
 private struct MiniPanel: View, Animatable {
+  @Environment(TrayIcon.self) private var trayIcon
   let chat: Conversation
   let top: CGFloat
   let origin: CGPoint
@@ -57,6 +60,7 @@ private struct MiniPanel: View, Animatable {
       .overlay(alignment: .top) {
         BotStrip(chat: chat, top: top, origin: origin, flight: flight)
       }
+      .onChange(of: flight.coversTray) { _, covered in trayIcon.portraitCovers = covered }
       .onChange(of: chat.stage == .hidden && flight.atTray) { _, ready in
         // A fully scrubbed dismissal can render before refresh installs the
         // pending handoff. Finish the stage change before returning the icon.

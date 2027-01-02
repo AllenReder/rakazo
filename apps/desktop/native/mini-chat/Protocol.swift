@@ -3,7 +3,6 @@ import Foundation
 // Mirrors mini-chat/protocol.ts. The main process adds the tray bounds in Electron points.
 struct Anchor: Codable, Equatable {
   let x, y, width, height: CGFloat
-  var iconSlotWidth: CGFloat?
 
   func frame(primaryTop: CGFloat) -> CGRect {
     CGRect(x: x, y: primaryTop - y - height, width: width, height: height)
@@ -105,7 +104,7 @@ struct Transcript: Decodable, Equatable {
 
 struct Update: Decodable {
   enum Event {
-    case roster([Bot], Labels, AttachmentRules)
+    case roster([Bot], Labels, AttachmentRules, trayBot: String?)
     case toggle(Anchor)
     case restored(String)
     case alert(Anchor, ConversationKey, String, Bool)
@@ -123,7 +122,7 @@ struct Update: Decodable {
 
   private enum Keys: CodingKey {
     case type, sound, session, bots, labels, anchor, botId, threadId, text, nonce, message, data, older,
-      seq, attachments, artifactId, imageRefused, url, prompt
+      seq, attachments, artifactId, imageRefused, url, prompt, trayBotId
   }
 
   init(from decoder: Decoder) throws {
@@ -135,7 +134,8 @@ struct Update: Decodable {
       event = .roster(
         try fields.decode([Bot].self, forKey: .bots),
         try fields.decode(Labels.self, forKey: .labels),
-        try fields.decode(AttachmentRules.self, forKey: .attachments))
+        try fields.decode(AttachmentRules.self, forKey: .attachments),
+        trayBot: try fields.decodeIfPresent(String.self, forKey: .trayBotId))
     case "toggle":
       event = .toggle(try fields.decode(Anchor.self, forKey: .anchor))
     case "restored":
@@ -174,7 +174,7 @@ struct Update: Decodable {
 }
 
 struct Action: Encodable {
-  enum Kind: String, Encodable { case ready, select, close, attach, send, older, read, open, tray, image, link, trust }
+  enum Kind: String, Encodable { case ready, select, close, attach, send, older, read, open, tray, trayIcon, image, link, trust }
   let type: Kind
   var session: String?
   var botId: String?

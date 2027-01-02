@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { ProductAnalytics } from "@rakazo/adapter-kit";
 import type { Actor, Bot } from "@rakazo/contracts";
-import { BOT_COLOR_LIST, FIRST_BOT_SPAWN_KEY } from "@rakazo/contracts";
+import { BOT_COLOR_LIST, FIRST_BOT_SPAWN_KEY, LEGACY_FIRST_BOT_NAME } from "@rakazo/contracts";
 import type { PrismaClient } from "@rakazo/db";
 import { BotCreationLockedError, personalOrganizationSlug, runAsSystem } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
@@ -75,7 +75,7 @@ async function existingFirstBot(prisma: PrismaClient, actor: Actor): Promise<str
     where: {
       spaceId: actor.spaceId,
       archivedAt: null,
-      OR: [{ spawnKey: FIRST_BOT_SPAWN_KEY }, { name: "Chief" }],
+      OR: [{ spawnKey: FIRST_BOT_SPAWN_KEY }, { name: LEGACY_FIRST_BOT_NAME }],
     },
     select: { id: true, spawnKey: true },
     orderBy: { createdAt: "asc" },

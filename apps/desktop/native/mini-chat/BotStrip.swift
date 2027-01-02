@@ -1,8 +1,8 @@
 import SwiftUI
 
-struct BotAvatar: View {
+struct Portrait: View {
   let bot: Bot
-  @State private var image: NSImage?
+  let image: NSImage?
 
   var body: some View {
     Group {
@@ -20,25 +20,32 @@ struct BotAvatar: View {
     }
     .frame(width: 40, height: 40)
     .accessibilityHidden(true)
-    .task(id: bot.icon) {
-      guard let icon = bot.icon, let comma = icon.firstIndex(of: ","),
-        let bytes = Data(base64Encoded: String(icon[icon.index(after: comma)...]))
-      else {
-        image = nil
-        return
-      }
-      if bot.photo == true {
-        let thumbnail = await Task.detached(priority: .userInitiated) {
-          AvatarThumbnail.decode(bytes)
-        }.value
-        guard !Task.isCancelled else { return }
-        image = thumbnail.map { NSImage(cgImage: $0, size: .zero) }
-      } else if icon.hasPrefix("data:image/svg+xml;base64,") {
-        image = NSImage(data: bytes)
-      } else {
-        image = nil
-      }
+  }
+
+  static func load(_ bot: Bot) async -> NSImage? {
+    guard let icon = bot.icon, let comma = icon.firstIndex(of: ","),
+      let bytes = Data(base64Encoded: String(icon[icon.index(after: comma)...]))
+    else { return nil }
+    if bot.photo == true {
+      let thumbnail = await Task.detached(priority: .userInitiated) {
+        AvatarThumbnail.decode(bytes)
+      }.value
+      return thumbnail.map { NSImage(cgImage: $0, size: .zero) }
     }
+    return icon.hasPrefix("data:image/svg+xml;base64,") ? NSImage(data: bytes) : nil
+  }
+}
+
+struct BotAvatar: View {
+  let bot: Bot
+  @State private var image: NSImage?
+
+  var body: some View {
+    Portrait(bot: bot, image: image)
+      .task(id: bot.icon) {
+        let loaded = await Portrait.load(bot)
+        if !Task.isCancelled { image = loaded }
+      }
   }
 }
 
@@ -113,9 +120,8 @@ struct BotStrip: View {
 
       ZStack {
         if active {
-          MenuMark()
-            .modifier(MenuBarTint())
-            .scaleEffect(size / 18)
+          TrayImage()
+            .scaleEffect(size / MenuFlight.traySize)
             .opacity(1 - portrait)
             .transition(.identity)
         }

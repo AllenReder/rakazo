@@ -7,6 +7,8 @@ import { MemoryScopeSchema } from "./bot-memory.js";
 
 /** The spawn key of the bot a new account starts with. */
 export const FIRST_BOT_SPAWN_KEY = "onboarding:rakazo";
+/** What that bot was called before it had a spawn key. */
+export const LEGACY_FIRST_BOT_NAME = "Chief";
 
 export const AgentSecretSchema = z.object({
   id: Id,

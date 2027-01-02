@@ -15,7 +15,6 @@ export const anchor = z.object({
   y: z.number(),
   width: z.number().positive(),
   height: z.number().positive(),
-  iconSlotWidth: z.number().positive().optional(),
 });
 export type MenuAnchor = z.infer<typeof anchor>;
 export const miniBotLimit = 200;
@@ -100,6 +99,8 @@ export const miniChatUpdate = z.discriminatedUnion("type", [
     type: z.literal("roster"),
     session: id,
     bots: z.array(bot).max(miniBotLimit),
+    // The unread bot to show on the status item. Without one it shows the mark.
+    trayBotId: id.optional(),
     labels,
     attachments,
   }),
@@ -147,6 +148,11 @@ export const miniChatUpdate = z.discriminatedUnion("type", [
 export const miniChatAction = z.discriminatedUnion("type", [
   z.object(image),
   z.object({ type: z.literal("tray"), session: id, covered: z.boolean(), nonce: id.optional() }),
+  z.object({
+    type: z.literal("trayIcon"),
+    session: id,
+    data: z.base64().max(65536).optional(),
+  }),
   z.object({ type: z.literal("select"), ...thread }),
   z.object({ type: z.literal("close"), session: id }),
   // A send names the attachments that came before it.

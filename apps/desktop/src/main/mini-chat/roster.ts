@@ -1,5 +1,5 @@
 import type { ListedBot } from "@rakazo/contracts";
-import { parseBotAvatarValue } from "@rakazo/contracts";
+import { FIRST_BOT_SPAWN_KEY, LEGACY_FIRST_BOT_NAME, parseBotAvatarValue } from "@rakazo/contracts";
 import {
   chatSnoozed,
   displayName,
@@ -13,7 +13,16 @@ import { miniBotLimit, miniSnippetLength } from "./protocol.js";
 
 export type MenuBot = Pick<
   ListedBot,
-  "id" | "name" | "threadId" | "unread" | "color" | "avatarSet" | "notifyOnFinish" | "updatedAt"
+  | "id"
+  | "name"
+  | "threadId"
+  | "unread"
+  | "color"
+  | "avatarSet"
+  | "notifyOnFinish"
+  | "updatedAt"
+  | "isPrimary"
+  | "spawnKey"
 > & { version?: string; photo?: string; preview?: string };
 
 // Reserve room for 200 escaped names, thread IDs, snippets and labels in a 4 MiB packet.
@@ -40,6 +49,21 @@ function artwork({ id, color, avatarSet }: MenuBot) {
   if (!data.startsWith(prefix)) return;
   const svg = Buffer.from(decodeURIComponent(data.slice(prefix.length)));
   if (svg.length <= 48000) return `data:image/svg+xml;base64,${svg.toString("base64")}`;
+}
+
+/** The unread bot to show on the status item: the chief, or else the one with the latest message. */
+export function trayBot(bots: readonly MenuBot[]) {
+  const chief =
+    bots.find((bot) => bot.isPrimary) ??
+    bots.find((bot) => bot.spawnKey === FIRST_BOT_SPAWN_KEY) ??
+    bots.find((bot) => bot.name === LEGACY_FIRST_BOT_NAME);
+  if (chief?.unread) return chief;
+  return bots
+    .filter((bot) => bot.unread)
+    .reduce<MenuBot | undefined>(
+      (latest, bot) => (latest && latest.updatedAt >= bot.updatedAt ? latest : bot),
+      undefined,
+    );
 }
 
 /** Preserve the strip order as new replies move chats in the main window. */
@@ -73,6 +97,8 @@ export function rosterForSpace(
       color,
       avatarSet: bot.avatarSet,
       notifyOnFinish: bot.notifyOnFinish,
+      isPrimary: bot.isPrimary,
+      spawnKey: bot.spawnKey,
       version,
       photo: version && old?.version === version ? old.photo : photo,
     });

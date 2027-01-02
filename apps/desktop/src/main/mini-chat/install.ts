@@ -33,6 +33,7 @@ type Tray = {
   refreshMenu: () => void;
   openBot: (botId: string, origin: string) => void;
   coverTray: (covered: boolean) => void;
+  showTrayIcon: (png: string | undefined) => void;
 };
 
 export function installMiniChat(tray: Tray) {
@@ -139,6 +140,7 @@ export function installMiniChat(tray: Tray) {
         previewSource,
         splitReplies: () => target.splitReplies,
         coverTray: tray.coverTray,
+        showTrayIcon: tray.showTrayIcon,
         changed() {
           if (connection === owner) tray.refreshMenu();
         },
